@@ -792,8 +792,10 @@ export class DiagramCanvas {
       const key = this.bindings.get(el.dataset.binding!)?.key;
       const lines = key ? this.symbolValues.get(key) : undefined;
       if (!lines?.length) continue;
-      // A tag above the symbol's top right corner, one line per variable.
-      const width = this.absolute.get(el.dataset.symbol ?? "")?.width ?? 0;
+      // A tag under the symbol's bottom right corner, one line per variable.
+      // Above it, the tag of a nested symbol would cover its container's title.
+      const frame = this.absolute.get(el.dataset.symbol ?? "");
+      const width = frame?.width ?? 0;
       const tag = document.createElementNS(svg, "g");
       tag.setAttribute("class", "node-values");
       const box = document.createElementNS(svg, "rect");
@@ -801,7 +803,7 @@ export class DiagramCanvas {
       let widest = 0;
       lines.forEach((line, row) => {
         const text = document.createElementNS(svg, "text");
-        text.setAttribute("y", String(-8 - (lines.length - 1 - row) * 15));
+        text.setAttribute("y", String(17 + row * 15));
         text.setAttribute("text-anchor", "end");
         text.setAttribute("x", "-6");
         const name = document.createElementNS(svg, "tspan");
@@ -823,9 +825,9 @@ export class DiagramCanvas {
       });
       const tagWidth = widest * 6.4 + 12;
       const tagHeight = lines.length * 15 + 5;
-      tag.setAttribute("transform", `translate(${width},0)`);
+      tag.setAttribute("transform", `translate(${width},${frame?.height ?? 0})`);
       box.setAttribute("x", String(-tagWidth));
-      box.setAttribute("y", String(-tagHeight - 3));
+      box.setAttribute("y", "3");
       box.setAttribute("width", String(tagWidth));
       box.setAttribute("height", String(tagHeight));
       box.setAttribute("rx", "4");

@@ -175,10 +175,6 @@ export class Timeline {
     return `${((time - this.index.start) / (this.index.end - this.index.start)) * 100}%`;
   }
 
-  private name(key: string): string {
-    return this.callbacks.label?.(key) || key;
-  }
-
   private stamp(time: number): string {
     return `${(this.index?.seconds(time) ?? 0).toFixed(3)} s`;
   }
@@ -233,7 +229,13 @@ export class Timeline {
         if (entry.cause?.rule) item.append(element("span", "timeline-cause", entry.cause.rule));
         const cause = entry.cause?.element;
         if (cause) {
-          const link = element("button", "timeline-element", this.name(cause));
+          // A cause the host cannot name is shown by the engine's own name
+          // for it, not as a key.
+          const link = element(
+            "button",
+            "timeline-element",
+            this.callbacks.label?.(cause) || entry.cause?.label || cause,
+          );
           link.title = cause;
           link.onclick = () => this.callbacks.element?.(cause);
           item.append(link);
