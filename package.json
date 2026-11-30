@@ -127,6 +127,7 @@
     "dev": "vite",
     "build:harness": "node tools/build_harness.mjs",
     "build:web": "vite build",
+    "build:workbench": "vite build --config workbench.vite.config.ts",
     "test:harness": "node harness/web/browser.test.mjs",
     "test:editing": "node harness/web/editing.test.mjs",
     "test:grid": "node harness/web/grid.test.mjs",

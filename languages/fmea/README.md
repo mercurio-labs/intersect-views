@@ -12,6 +12,13 @@ http://127.0.0.1:5173/languages/fmea/web/. The existing playground links to it.
 The browser runs the same host as WASM, without a backend. Source and saved
 projects stay in local storage; Export project downloads a complete JSON receipt.
 
+In a connected Mercurio workspace with the [Views bundle](../../README.md#connected-workbench-bundle),
+create the FMEA starter in **Models** and open **FMEA Pump** in Workbench.
+Choose the `Failure analysis`, `Failure worksheet`, or `Action register` view.
+To change a rating, focus a failure's RPN label, press **F2**, and apply the
+validated edit. The source and worksheet reflect the same change. Click
+**Save** to persist the source draft on the server.
+
 The [Pump example](models/pump.fmea) contains an Analysis, an Item with its
 function, two FailureModes with effect/cause/current control, three ratings,
 and corrective Actions with description/owner/status/evidence.

@@ -1,17 +1,12 @@
 import {ViewCanvas} from "../../packages/visualization/src/view-canvas.ts";
 import {WorkerHost} from "../../packages/visualization/src/worker-host.ts";
-import {sha256,PRESENTATION_CAPABILITIES,type PresentationInput} from "../../packages/visualization/src/presentation-package.ts";
+import {prepareRouting} from "./m14-project.ts";
 import type {SceneResponse,View,Scope,ScopeOp,Presentation,Binding} from "../../packages/visualization/src/protocol.ts";
 import Worker from "./host.worker?worker";
 import {defaultNotation} from "../../packages/visualization/src/protocol.ts";
-import markerDefinition from "../views/symbols/marker-caption.definition.json?raw";
 import markerSource from "../models/symbols.harness?raw";
 import treeSource from "../models/structure.harness?raw";
 import regionSource from "../models/m14-regions.harness?raw";
-import nestedLibrary from "../views/symbols/containers.symbols.json?raw";
-import treeLibrary from "../views/symbols/classic.symbols.json?raw";
-import nestedRules from "../views/symbols/containers.viewrules.json?raw";
-import palette from "../views/symbols/symbols.palette.json?raw";
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const projection=$<HTMLSelectElement>("projection"),layouts:Record<string,Presentation>=JSON.parse(localStorage.getItem("intersect.m14.routing")??"{}");
 let generation=0,active:{host:WorkerHost;canvas:ViewCanvas;root:HTMLElement;scene:SceneResponse;scope:Scope;view:View;kind:string;presentation:Presentation;source:string}|undefined;
@@ -29,25 +24,8 @@ async function load(){
   status(`Preparing ${kind} projection…`);
   try {
     const initialized=await host.request<{language:{namespace:string;fingerprint:string}}>("initialize",{protocolVersion:2});
-    const library=JSON.parse(kind==="tree"?treeLibrary:nestedLibrary),rules=JSON.parse(nestedRules);
-    rules.id="m14.routing";rules.symbols[0].children={select:"boxParts"};
-    if(kind==="tree"){
-      delete rules.symbols[0].regions;
-      rules.projection={kind:"containmentTree",edgeRole:"children",edgeNotation:"containment"};rules.routing.trunks="siblings";
-      delete rules.symbols[0].graphic.slots.children;delete rules.symbols[0].graphic.slots.regions;
-    }
-    if(kind==="markers"){
-      library.definitions.push(JSON.parse(markerDefinition));
-      for(const edge of rules.edges){const marker={definition:"example.containers/captionMarker",parameters:{},slots:{caption:{kind:"label"}},text:{}};edge.startMarker=structuredClone(marker);edge.endMarker=marker;}
-    }
-    for(const definition of library.definitions)if(definition.role==="port"&&definition.parameters.angle)definition.parameters.angle.default=45;
-    for(const symbol of rules.symbols)if(symbol.graphic)symbol.graphic.definition=symbol.graphic.definition.replace("harness.symbols/",`${library.id}/`);
-    for(const edge of rules.edges)for(const marker of [edge.startMarker,edge.endMarker])if(marker)marker.definition=marker.definition.replace("harness.symbols/",`${library.id}/`);
-    const candidatePalette=JSON.parse(palette);candidatePalette.groups[0].entries.push({id:"layout",label:"Arrange",icon:"layout",gesture:"action",command:"presentation.layout",parameters:{},inputs:[]});
-    const resources=[{id:"symbols",content:JSON.stringify(library)},{id:"rules",content:JSON.stringify(rules)},{id:"palette",content:JSON.stringify(candidatePalette)}];
-    const input:PresentationInput={root:"m14.routing@1",manifests:[{schemaVersion:1,id:"m14.routing",version:"1",language:initialized.language.namespace,languageFingerprint:initialized.language.fingerprint,requires:PRESENTATION_CAPABILITIES,dependencies:[],resources:await Promise.all(resources.map(async(r,i)=>({id:r.id,kind:(["symbolLibrary","ruleSet","palette"] as const)[i],sha256:await sha256(r.content)})))}],resources};
-    await host.request("views/preparePresentation",input);
-    const document={schemaVersion:1,key:"m14.routing",name:"M14 structural routing",ruleSet:rules.id,scope:{schemaVersion:1,ops:[]}};
+    await prepareRouting(host,initialized.language,kind);
+    const document={schemaVersion:1,key:"m14.routing",name:"M14 structural routing",ruleSet:"m14.routing",scope:{schemaVersion:1,ops:[]}};
     const analyzed=await host.request<{clean:boolean;diagnostics:unknown[]}>("workspace/analyze",{revision:1,sources:[{uri:"structure.harness",text:source},{uri:"routing.view.json",text:JSON.stringify(document)}]});
     if(!analyzed.clean)throw Error(JSON.stringify(analyzed.diagnostics));
     const catalog=await host.request<{views:View[]}>("views/catalog",{revision:1}),view=catalog.views.find(v=>v.key===document.key);if(!view)throw Error("Missing actual native view");
