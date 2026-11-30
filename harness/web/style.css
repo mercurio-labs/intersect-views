@@ -227,3 +227,12 @@ nav a {
   padding: 24px;
   overflow: auto;
 }
+
+.timeline-diagram {
+  height: 360px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+}

@@ -211,6 +211,20 @@
   fill: var(--text);
   font-size: 9px;
 }
+/*
+ * Active at the run's cursor. A symbol's body carries its own inline style and
+ * may sit several groups deep, so this has to outrank it. Bodies of symbols
+ * nested inside an active container are left alone.
+ */
+.diagram-node.diagram-active .node-body:not(.diagram-node.diagram-active .diagram-node .node-body) {
+  fill: color-mix(in srgb, var(--blue) 22%, var(--bg, white)) !important;
+  stroke: var(--blue) !important;
+  stroke-width: 2.5 !important;
+}
+.diagram-edge.diagram-active .edge-line {
+  stroke: var(--blue);
+  stroke-width: 2.5;
+}
 .diagram-selected > .node-body,
 .diagram-selected > rect {
   stroke: var(--accent);

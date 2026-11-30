@@ -22,7 +22,14 @@ function battery(threshold = 43_000): RunTrace {
     signals: [
       { id: 0, component: "battery", variable: "charge", type: "real" },
       { id: 1, component: "battery", variable: "loadPower", type: "real", unit: { label: "W" } },
-      { id: 2, component: "manager", variable: "state", type: { enum: ["Normal", "LowPower"] }, element: "BatteryDemo::PowerManager" },
+      {
+        id: 2,
+        component: "manager",
+        variable: "state",
+        type: { enum: ["Normal", "LowPower"] },
+        element: "BatteryDemo::PowerManager",
+        elements: { Normal: "BatteryDemo::PowerManager::Normal", LowPower: "BatteryDemo::PowerManager::LowPower" },
+      },
     ],
     entries: [
       { seq: 0, time: 0, kind: "run_start", values: { "0": 0.285, "1": 40, "2": "Normal" } },
@@ -127,4 +134,17 @@ test("a malformed trace is refused before anything reads it", () => {
   broken((trace) => (trace.signals[0].component = "charger"), /unknown component/);
   broken((trace) => trace.signals.push({ ...trace.signals[0] }), /declared twice/);
   assert.throws(() => validateTrace(null), /must be an object/);
+});
+
+test("the active elements are the ones a signal's current value names", () => {
+  const index = new TraceIndex(battery());
+  assert.deepEqual([...index.activeElements(0)], ["BatteryDemo::PowerManager::Normal"]);
+  assert.deepEqual([...index.activeElements(42_999)], ["BatteryDemo::PowerManager::Normal"]);
+  assert.deepEqual([...index.activeElements(43_000)], ["BatteryDemo::PowerManager::LowPower"]);
+  // A value with no element, and a signal that names none, mark nothing.
+  const partial = battery();
+  partial.signals[2].elements = { Normal: "BatteryDemo::PowerManager::Normal" };
+  assert.equal(new TraceIndex(partial).activeElements(50_000).size, 0);
+  delete partial.signals[2].elements;
+  assert.equal(new TraceIndex(partial).activeElements(0).size, 0);
 });
