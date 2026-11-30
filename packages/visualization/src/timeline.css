@@ -147,3 +147,114 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The run over time: one small chart per signal on a shared time axis. */
+.plot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.plot-legend {
+  display: flex;
+  gap: 16px;
+  color: var(--muted, #6b7b90);
+  font-size: 12px;
+}
+.plot-legend:empty {
+  display: none;
+}
+.plot-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.plot-swatch {
+  width: 22px;
+  border-top: 2px solid var(--blue, #3568b8);
+}
+.plot-swatch.plot-compared {
+  border-top: 2px dashed var(--accent, #b25328);
+}
+.plot-area {
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+}
+.plot-rows {
+  /* The same inset as the slider's thumb, so the cursor lines up with it. */
+  margin: 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.plot-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.plot-name {
+  font-weight: 600;
+}
+.plot-value {
+  font-variant-numeric: tabular-nums;
+}
+.plot-other {
+  margin-inline-start: 10px;
+  color: var(--muted, #6b7b90);
+}
+.plot-value.differs .plot-other::before {
+  content: "compared";
+  margin-inline-end: 4px;
+  font-size: 11px;
+}
+.plot-chart {
+  display: block;
+  width: 100%;
+  height: 56px;
+  overflow: visible;
+}
+.plot-scale {
+  margin-inline-end: auto;
+  color: var(--muted, #6b7b90);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.plot-base {
+  stroke: var(--border, #d5dde9);
+  vector-effect: non-scaling-stroke;
+}
+.plot-line {
+  fill: none;
+  stroke: var(--blue, #3568b8);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.plot-line.plot-compared {
+  stroke: var(--accent, #b25328);
+  stroke-dasharray: 6 4;
+}
+.plot-event {
+  stroke: var(--blue, #3568b8);
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.plot-event.plot-compared {
+  stroke: var(--accent, #b25328);
+  stroke-dasharray: 3 3;
+}
+.plot-cursor,
+.plot-hover {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  margin-left: 8px;
+  border-left: 1.5px solid var(--text, #20334a);
+  pointer-events: none;
+}
+.plot-hover {
+  border-left: 1px dashed var(--muted, #6b7b90);
+}
