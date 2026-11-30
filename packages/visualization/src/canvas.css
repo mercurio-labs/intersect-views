@@ -217,7 +217,9 @@
  * nested inside an active container are left alone.
  */
 .diagram-node.diagram-active .node-body:not(.diagram-node.diagram-active .diagram-node .node-body) {
-  fill: color-mix(in srgb, var(--blue) 22%, var(--bg, white)) !important;
+  /* Symbols keep their light fill in a dark theme, so tint toward white, not
+     toward the page background, or dark label text disappears. */
+  fill: color-mix(in srgb, var(--blue) 28%, white) !important;
   stroke: var(--blue) !important;
   stroke-width: 2.5 !important;
 }
