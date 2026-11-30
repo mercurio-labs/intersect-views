@@ -240,3 +240,22 @@ test("a plot joins a moving signal and holds one that was not recorded", () => {
   // Alone, a run has nothing to be compared with.
   assert.equal(plotSeries(late).some((item) => item.compared), false);
 });
+
+test("a value is offered on its own element and on the part it belongs to", () => {
+  const trace: RunTrace = {
+    format: "intersect.run.trace.v2",
+    clock: { nanosPerTick: 1_000_000 },
+    components: [{ id: "battery", kind: "fmi.cs@3", element: "station::battery" }],
+    signals: [
+      { id: 0, component: "battery", variable: "charge", type: "real", element: "Battery::charge" },
+      { id: 1, component: "battery", variable: "loadPower", type: "real" },
+    ],
+    entries: [{ seq: 0, time: 0, kind: "run_start", values: { "0": 0.285, "1": 40 } }],
+  };
+  const values = symbolValues(new TraceIndex(validateTrace(trace)), 0);
+  assert.deepEqual(values.get("Battery::charge"), [{ variable: "charge", text: "0.285" }]);
+  assert.deepEqual(values.get("station::battery"), [
+    { variable: "charge", text: "0.285" },
+    { variable: "loadPower", text: "40" },
+  ]);
+});
