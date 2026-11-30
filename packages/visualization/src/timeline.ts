@@ -110,6 +110,16 @@ export class Timeline {
     this.show();
   }
 
+  /**
+   * Redraw with the host's current names. Call this when what the `label`
+   * callback can name has changed, such as after a diagram has been drawn.
+   */
+  refresh() {
+    if (!this.index) return;
+    this.layout();
+    this.show();
+  }
+
   /** Move the cursor to a tick of the run's clock. */
   seek(time: number) {
     if (!this.cursor) return;
