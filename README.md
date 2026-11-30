@@ -216,6 +216,14 @@ callback's `marks` hold what a diagram can draw: pass them to
 The last outlines what is active in the compared run only. It shows the
 trace's own signals and knows no language.
 
+Under the slider the timeline plots the run over time: one small chart per
+signal on a shared time axis, each with its own value range stated beside its
+name. A value that was not recorded for longer than the recording step is drawn
+level, since it was being held; a state is drawn as a level per value. A
+compared run is laid over the first as a dashed line, both runs' events are
+marked, and clicking or dragging the plot moves the cursor. `plotSeries` in
+`@intersect/visualization/plot` gives the same geometry without a DOM.
+
 `harness/web/timeline.html` shows the battery example's recorded trace from
 `fixtures/traces/`, beside the state diagram of its power manager. The diagram
 marks the active state as the cursor moves and the transition that led to it.

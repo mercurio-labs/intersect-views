@@ -9,6 +9,7 @@ import {
   validateTrace,
 } from "../src/trace.ts";
 import { readFileSync } from "node:fs";
+import { plotSeries } from "../src/plot.ts";
 import type { RunTrace } from "../src/trace.ts";
 
 /** The battery example, shortened: a load switch at 43 s after a low-charge event. */
@@ -208,4 +209,34 @@ test("symbol values say what each element holds and where a compared run differs
   assert.equal([...agreed.values()].flat().some((line) => line.compared !== undefined), false);
   // The two runs differ first when the early one switches.
   assert.equal(compareTraces(late, early).divergedAt, 17_500);
+});
+
+test("a plot joins a moving signal and holds one that was not recorded", () => {
+  const [late, early] = [reserve(20), reserve(25)];
+  const series = plotSeries(late, early);
+  assert.deepEqual(series.map((item) => item.name), ["battery.charge", "load.actualPower", "manager.state"]);
+  const [charge, power, state] = series;
+  // Charge is recorded every second, so its points are joined as they are.
+  assert.equal(charge.points.length, late.series(charge.signal.id).length);
+  assert.equal(charge.points[0].value, 0.285);
+  assert.ok(charge.compared && charge.compared.at(-1)!.value > charge.points.at(-1)!.value);
+  // Power was 40 W until the switch and 10 W after: level, a drop, level.
+  assert.deepEqual(power.points, [
+    { time: 0, value: 40 },
+    { time: 42_500, value: 40 },
+    { time: 42_500, value: 10 },
+    { time: 340_000, value: 10 },
+  ]);
+  assert.deepEqual(power.compared?.[1], { time: 17_500, value: 40 });
+  assert.deepEqual([power.low, power.high], [10, 40]);
+  // A state is a level per category, never a slope between two.
+  assert.deepEqual(state.categories, ["Normal", "LowPower"]);
+  assert.deepEqual(state.points, [
+    { time: 0, value: 0 },
+    { time: 42_500, value: 0 },
+    { time: 42_500, value: 1 },
+    { time: 340_000, value: 1 },
+  ]);
+  // Alone, a run has nothing to be compared with.
+  assert.equal(plotSeries(late).some((item) => item.compared), false);
 });

@@ -92,6 +92,10 @@
       "types": "./dist/timeline.d.ts",
       "default": "./dist/timeline.js"
     },
+    "./plot": {
+      "types": "./dist/plot.d.ts",
+      "default": "./dist/plot.js"
+    },
     "./timeline.css": "./dist/timeline.css",
     "./sequence.css": "./dist/sequence.css",
     "./graph.schema.json": "./crates/intersect-views/graph.schema.json",

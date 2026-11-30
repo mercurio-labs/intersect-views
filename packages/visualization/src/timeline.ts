@@ -1,5 +1,6 @@
 import { TimelineCursor, TraceIndex, compareTraces, formatValue, symbolValues, validateTrace } from "./trace.ts";
 import type { RunTrace, SignalValue, SymbolValue, TraceComparison, TraceEntry } from "./trace.ts";
+import { TracePlot } from "./plot.ts";
 import "./timeline.css";
 
 /** What a diagram needs to show the run at the cursor, all by element key. */
@@ -59,6 +60,7 @@ export class Timeline {
   private readonly range = document.createElement("input");
   private readonly marks = element("div", "timeline-marks");
   private readonly note = element("div", "timeline-note");
+  private readonly plot: TracePlot;
   private readonly values = element("table", "timeline-values");
   private readonly events = element("ol", "timeline-events");
   private index: TraceIndex | null = null;
@@ -87,7 +89,12 @@ export class Timeline {
     track.append(this.marks, this.range);
     const panels = element("div", "timeline-panels");
     panels.append(this.values, this.events);
-    root.append(controls, track, this.note, panels);
+    const plots = element("div", "timeline-plot");
+    this.plot = new TracePlot(plots, (time) => {
+      this.pause();
+      this.seek(time);
+    });
+    root.append(controls, track, this.note, plots, panels);
 
     this.range.oninput = () => this.seek(Number(this.range.value));
     this.toggle.onclick = () => (this.frame ? this.pause() : this.play());
@@ -218,6 +225,14 @@ export class Timeline {
       marks.push(mark);
     }
     this.marks.replaceChildren(...marks);
+    this.plot.set(index, this.other, [
+      ...index.events.map((entry) => ({ time: entry.time, label: this.describe(entry), compared: false })),
+      ...(this.other?.events ?? []).map((entry) => ({
+        time: entry.time,
+        label: `Compared run: ${this.describe(entry)}`,
+        compared: true,
+      })),
+    ]);
 
     this.events.replaceChildren(
       ...index.events.map((entry) => {
@@ -271,6 +286,7 @@ export class Timeline {
     for (const item of this.events.children) {
       if (item instanceof HTMLElement) item.classList.toggle("current", item.dataset.time === String(time));
     }
+    this.plot.show(time);
     const slice = index.byElement(time);
     const head = element("tr", "");
     const columns = ["Element", "Variable", "Value", ...(this.other ? ["Compared run"] : [])];
