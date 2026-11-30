@@ -41,7 +41,12 @@ const chosen = document.querySelector<HTMLElement>("#chosen")!;
 const timeline = new Timeline(document.querySelector<HTMLElement>("#timeline")!, {
   // The canvas knows nothing about batteries or state machines: it marks
   // whichever of its symbols the trace says are active.
-  time: (_time, _slice, active) => canvas.setActiveElements(active),
+  time: (_time, _slice, active, marks) => {
+    canvas.setActiveElements(active);
+    canvas.setFiredElements(marks.fired);
+    canvas.setComparedElements(marks.comparedActive);
+    canvas.setElementValues(marks.values);
+  },
   element: (key) => (chosen.textContent = `Chosen model element: ${names.get(key) ?? key}`),
   label: (key) => names.get(key),
 });

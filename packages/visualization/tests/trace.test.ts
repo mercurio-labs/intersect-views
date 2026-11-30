@@ -5,8 +5,10 @@ import {
   TraceIndex,
   compareTraces,
   formatValue,
+  symbolValues,
   validateTrace,
 } from "../src/trace.ts";
+import { readFileSync } from "node:fs";
 import type { RunTrace } from "../src/trace.ts";
 
 /** The battery example, shortened: a load switch at 43 s after a low-charge event. */
@@ -147,4 +149,63 @@ test("the active elements are the ones a signal's current value names", () => {
   assert.equal(new TraceIndex(partial).activeElements(50_000).size, 0);
   delete partial.signals[2].elements;
   assert.equal(new TraceIndex(partial).activeElements(0).size, 0);
+});
+
+/** The reserve study's two runs, as `intersect bind` recorded them. */
+function reserve(percent: 20 | 25): TraceIndex {
+  const file = new URL(`../../../fixtures/traces/battery-reserve-${percent}.trace.json`, import.meta.url);
+  return new TraceIndex(validateTrace(JSON.parse(readFileSync(file, "utf8"))));
+}
+
+test("a moment a component reports is an event of the run", () => {
+  const run = reserve(20);
+  const events = run.events.map((entry) => [run.seconds(entry.time), entry.kind, entry.label]);
+  assert.deepEqual(events, [
+    [42.5, "event_delivered", "BatteryLow"],
+    [242.5, "event_emitted", "ReserveReached"],
+  ]);
+  const early = reserve(25).events.map((entry) => entry.time);
+  assert.deepEqual(early, [17_500, 317_500]);
+});
+
+test("the element behind the latest event stays marked until the next one", () => {
+  const run = reserve(20);
+  const [switched, reached] = run.events;
+  const transition = switched.cause?.element;
+  const criterion = reached.cause?.element;
+  assert.ok(transition && criterion && transition !== criterion);
+  assert.deepEqual([...run.firedElements(42_499)], []);
+  assert.deepEqual([...run.firedElements(42_500)], [transition]);
+  assert.deepEqual([...run.firedElements(200_000)], [transition]);
+  assert.deepEqual([...run.firedElements(242_500)], [criterion]);
+  assert.deepEqual([...run.firedElements(run.end)], [criterion]);
+});
+
+test("a signal without an element of its own is shown on its component's element", () => {
+  const run = reserve(20);
+  const battery = run.trace.components.find((component) => component.id === "battery")?.element;
+  const charge = run.trace.signals.find((signal) => signal.variable === "charge");
+  assert.ok(battery && charge && charge.element === undefined);
+  assert.equal(run.elementOf(charge), battery);
+  const slice = run.byElement(42_500);
+  assert.equal(slice.get(battery)?.get("charge")?.value, 0.1999999998799993);
+  assert.equal([...slice.keys()].some((key) => key.startsWith("component:")), false);
+});
+
+test("symbol values say what each element holds and where a compared run differs", () => {
+  const [late, early] = [reserve(20), reserve(25)];
+  const key = (id: string) => late.trace.components.find((component) => component.id === id)?.element ?? "";
+  // At 30 s the early run has already switched to low power.
+  const alone = symbolValues(late, 30_000);
+  assert.deepEqual(alone.get(key("load")), [{ variable: "actualPower", text: "40 W" }]);
+  assert.deepEqual(alone.get(key("manager")), [{ variable: "state", text: "Normal" }]);
+  const compared = symbolValues(late, 30_000, early);
+  assert.deepEqual(compared.get(key("load")), [{ variable: "actualPower", text: "40 W", compared: "10 W" }]);
+  assert.deepEqual(compared.get(key("manager")), [{ variable: "state", text: "Normal", compared: "LowPower" }]);
+  assert.deepEqual(compared.get(key("battery")), [{ variable: "charge", text: "0.225", compared: "0.24375" }]);
+  // Before either switches the runs agree, so nothing is flagged.
+  const agreed = symbolValues(late, 10_000, early);
+  assert.equal([...agreed.values()].flat().some((line) => line.compared !== undefined), false);
+  // The two runs differ first when the early one switches.
+  assert.equal(compareTraces(late, early).divergedAt, 17_500);
 });

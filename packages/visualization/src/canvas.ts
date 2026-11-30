@@ -1,3 +1,4 @@
+import type { SymbolValue } from "./trace.ts";
 import { autoLayouts, type AutoLayout } from "./layout-options.ts";
 import {SymbolInspector} from "./symbol-inspector.ts";
 import {SymbolHistory} from "./symbol-editor.ts";
@@ -146,6 +147,9 @@ export class DiagramCanvas {
   private labelEnabled = false;
   private bindings = new Map<string, Binding>();
   private active: Set<string> | null = null;
+  private fired: Set<string> | null = null;
+  private compared: Set<string> | null = null;
+  private symbolValues: ReadonlyMap<string, readonly SymbolValue[]> | null = null;
   private parts = new Map<
     string,
     {
@@ -749,10 +753,84 @@ export class DiagramCanvas {
     this.active = keys ? new Set(keys) : null;
     this.paintActive();
   }
+  /**
+   * Mark the symbols behind the most recent event of a run, such as the
+   * transition that fired, or pass null to clear.
+   */
+  setFiredElements(keys: ReadonlySet<string> | null) {
+    this.fired = keys ? new Set(keys) : null;
+    this.paintActive();
+  }
+  /**
+   * Mark the symbols that are active in a compared run and not in the one
+   * shown, or pass null to clear. They are outlined, not filled.
+   */
+  setComparedElements(keys: ReadonlySet<string> | null) {
+    this.compared = keys ? new Set(keys) : null;
+    this.paintActive();
+  }
+  /**
+   * Write a run's values on the symbols of the elements they belong to, or
+   * pass null to clear. Where a compared run holds something else, its value
+   * follows the first.
+   */
+  setElementValues(values: ReadonlyMap<string, readonly SymbolValue[]> | null) {
+    this.symbolValues = values && values.size ? values : null;
+    this.paintActive();
+  }
   private paintActive() {
     for (const el of this.graph.querySelectorAll<SVGElement>("[data-binding]")) {
       const key = this.bindings.get(el.dataset.binding!)?.key;
       el.classList.toggle("diagram-active", !!key && !!this.active?.has(key));
+      el.classList.toggle("diagram-fired", !!key && !!this.fired?.has(key));
+      el.classList.toggle("diagram-compared", !!key && !!this.compared?.has(key));
+    }
+    for (const old of this.graph.querySelectorAll(".node-values")) old.remove();
+    if (!this.symbolValues) return;
+    const svg = "http://www.w3.org/2000/svg";
+    for (const el of this.graph.querySelectorAll<SVGGElement>("g.diagram-node[data-binding]")) {
+      const key = this.bindings.get(el.dataset.binding!)?.key;
+      const lines = key ? this.symbolValues.get(key) : undefined;
+      if (!lines?.length) continue;
+      // A tag above the symbol's top right corner, one line per variable.
+      const width = this.absolute.get(el.dataset.symbol ?? "")?.width ?? 0;
+      const tag = document.createElementNS(svg, "g");
+      tag.setAttribute("class", "node-values");
+      const box = document.createElementNS(svg, "rect");
+      tag.append(box);
+      let widest = 0;
+      lines.forEach((line, row) => {
+        const text = document.createElementNS(svg, "text");
+        text.setAttribute("y", String(-8 - (lines.length - 1 - row) * 15));
+        text.setAttribute("text-anchor", "end");
+        text.setAttribute("x", "-6");
+        const name = document.createElementNS(svg, "tspan");
+        name.setAttribute("class", "node-value-name");
+        name.textContent = `${line.variable} `;
+        const value = document.createElementNS(svg, "tspan");
+        value.textContent = line.text;
+        text.append(name, value);
+        let length = line.variable.length + 1 + line.text.length;
+        if (line.compared !== undefined) {
+          const other = document.createElementNS(svg, "tspan");
+          other.setAttribute("class", "node-value-compared");
+          other.textContent = `  ${line.compared}`;
+          text.append(other);
+          length += 2 + line.compared.length;
+        }
+        widest = Math.max(widest, length);
+        tag.append(text);
+      });
+      const tagWidth = widest * 6.4 + 12;
+      const tagHeight = lines.length * 15 + 5;
+      tag.setAttribute("transform", `translate(${width},0)`);
+      box.setAttribute("x", String(-tagWidth));
+      box.setAttribute("y", String(-tagHeight - 3));
+      box.setAttribute("width", String(tagWidth));
+      box.setAttribute("height", String(tagHeight));
+      box.setAttribute("rx", "4");
+      if (lines.some((line) => line.compared !== undefined)) tag.classList.add("differs");
+      el.append(tag);
     }
   }
   highlight(id: string | null) {

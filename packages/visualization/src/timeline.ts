@@ -1,14 +1,30 @@
-import { TimelineCursor, TraceIndex, compareTraces, formatValue, validateTrace } from "./trace.ts";
-import type { RunTrace, SignalValue, TraceComparison, TraceEntry } from "./trace.ts";
+import { TimelineCursor, TraceIndex, compareTraces, formatValue, symbolValues, validateTrace } from "./trace.ts";
+import type { RunTrace, SignalValue, SymbolValue, TraceComparison, TraceEntry } from "./trace.ts";
 import "./timeline.css";
+
+/** What a diagram needs to show the run at the cursor, all by element key. */
+export interface TimelineMarks {
+  /** The elements behind the most recent event, such as the transition that fired. */
+  fired: Set<string>;
+  /** The lines to write on each element's symbol. */
+  values: Map<string, SymbolValue[]>;
+  /** The elements active in the compared run and not in this one. */
+  comparedActive: Set<string>;
+}
 
 export interface TimelineCallbacks {
   /**
    * The cursor moved. `slice` holds the values at that time by model element,
    * for a view to look its own elements up in, and `active` the elements a
-   * signal's current value names, such as the active state.
+   * signal's current value names, such as the active state. `marks` holds
+   * what else a diagram can draw.
    */
-  time?(time: number, slice: Map<string, Map<string, SignalValue>>, active: Set<string>): void;
+  time?(
+    time: number,
+    slice: Map<string, Map<string, SignalValue>>,
+    active: Set<string>,
+    marks: TimelineMarks,
+  ): void;
   /** A model element was chosen, from a value row or from an event's cause. */
   element?(key: string): void;
   /**
@@ -168,7 +184,8 @@ export class Timeline {
   }
 
   private describe(entry: TraceEntry): string {
-    const target = entry.component ? ` to ${entry.component}` : "";
+    const link = entry.kind === "event_emitted" ? "at" : "to";
+    const target = entry.component ? ` ${link} ${entry.component}` : "";
     const outcome = entry.kind === "input_rejected" ? "rejected " : "";
     return `${this.stamp(entry.time)}  ${outcome}${entry.label ?? entry.kind}${target}`;
   }
@@ -288,6 +305,13 @@ export class Timeline {
       }
     }
     this.values.replaceChildren(...rows);
-    this.callbacks.time?.(time, slice, index.activeElements(time));
+    const active = index.activeElements(time);
+    const comparedActive = new Set<string>();
+    for (const key of this.other?.activeElements(time) ?? []) if (!active.has(key)) comparedActive.add(key);
+    this.callbacks.time?.(time, slice, active, {
+      fired: index.firedElements(time),
+      values: symbolValues(index, time, this.other),
+      comparedActive,
+    });
   }
 }
