@@ -84,6 +84,15 @@
       "default": "./dist/presentation-state.js"
     },
     "./outline.css": "./dist/outline.css",
+    "./trace": {
+      "types": "./dist/trace.d.ts",
+      "default": "./dist/trace.js"
+    },
+    "./timeline": {
+      "types": "./dist/timeline.d.ts",
+      "default": "./dist/timeline.js"
+    },
+    "./timeline.css": "./dist/timeline.css",
     "./sequence.css": "./dist/sequence.css",
     "./graph.schema.json": "./crates/intersect-views/graph.schema.json",
     "./symbol-properties": {

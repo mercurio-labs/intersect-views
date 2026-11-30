@@ -1,0 +1,149 @@
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text, #20334a);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+.timeline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.timeline-title {
+  margin-inline-end: 8px;
+}
+.timeline-readout {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, #6b7b90);
+}
+.timeline button,
+.timeline select {
+  font: inherit;
+  color: inherit;
+  background: var(--bg, #fff);
+  border: 1px solid var(--border, #d5dde9);
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.timeline button:disabled,
+.timeline select:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.timeline-play {
+  min-width: 64px;
+}
+.timeline-track {
+  position: relative;
+  padding-top: 14px;
+}
+.timeline-range {
+  width: 100%;
+  margin: 0;
+}
+.timeline-marks {
+  position: absolute;
+  inset: 0 8px auto 8px;
+  height: 12px;
+}
+.timeline .timeline-mark {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 2px;
+  background: var(--blue, #3568b8);
+  border-color: var(--blue, #3568b8);
+}
+.timeline .timeline-mark.timeline-compared {
+  background: var(--bg, #fff);
+}
+/* A ring around the instant, so an event at the same time stays visible. */
+.timeline .timeline-mark.timeline-diverged {
+  top: -4px;
+  width: 18px;
+  height: 18px;
+  transform: translateX(-50%);
+  background: none;
+  border: 2px solid var(--accent, #b25328);
+  border-radius: 50%;
+}
+.timeline-note:empty {
+  display: none;
+}
+.timeline-note {
+  color: var(--accent, #b25328);
+}
+.timeline-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+.timeline-values {
+  border-collapse: collapse;
+  width: 100%;
+}
+.timeline-values th,
+.timeline-values td {
+  text-align: start;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border, #d5dde9);
+}
+.timeline-key {
+  overflow-wrap: anywhere;
+}
+.timeline-values th {
+  color: var(--muted, #6b7b90);
+  font-weight: 600;
+}
+.timeline-value {
+  font-variant-numeric: tabular-nums;
+}
+.timeline-values tr.differs td {
+  background: color-mix(in srgb, var(--accent, #b25328) 12%, transparent);
+}
+.timeline-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.timeline-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.timeline-event.current {
+  background: var(--selected, #e9f1ff);
+}
+.timeline-cause {
+  color: var(--muted, #6b7b90);
+}
+.timeline .timeline-element {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--blue, #3568b8);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.timeline .timeline-element:hover {
+  text-decoration: underline;
+}
+.timeline-empty {
+  color: var(--muted, #6b7b90);
+}
+@media (max-width: 640px) {
+  .timeline-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

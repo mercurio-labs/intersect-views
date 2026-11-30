@@ -192,6 +192,24 @@ and build the relevant WASM harness first. Select the applicable test scripts
 from [package.json](package.json). Run the timed M0 case separately on a quiet
 machine with `RUST_TEST_THREADS=1`.
 
+## Run traces and the timeline
+
+`@intersect/visualization/trace` reads an Intersect Run version 2 trace. A trace
+declares its signals once and each entry carries only the values that changed.
+`TraceIndex` answers what held at a time: `valueAt`, `valuesAt`, and `byElement`,
+which groups the values by the model element each signal names. That key is the
+one scene nodes carry as `binding.elementId`, so a view can look its own elements
+up in the slice. `compareTraces` matches two runs signal by signal and finds
+where they first differ.
+
+`@intersect/visualization/timeline` is a cursor over one run: scrub, play, step
+between events, and compare with a second run. It reports the cursor's slice
+through its `time` callback and a chosen model element through `element`. It
+shows the trace's own signals and knows no language.
+
+`harness/web/timeline.html` shows the battery example's recorded trace from
+`fixtures/traces/`. Canvases do not yet draw the slice on their symbols.
+
 ## Design and provenance
 
 - [M0–M11 specification](docs/specifications/model-m0-m11/view-engine-spec.md)
