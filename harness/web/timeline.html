@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Intersect · Run timeline</title>
+  </head>
+  <body>
+    <header>
+      <div><strong>Intersect</strong><span class="tag">RUN TIMELINE</span></div>
+      <nav>
+        <a href="/harness/web/index.html">View playground</a>
+        <label><input type="checkbox" id="compare" /> Compare with a 15% threshold</label>
+      </nav>
+    </header>
+    <main class="timeline-page">
+      <p>
+        The battery example: a Modelica battery FMU and a SysML power manager under one clock. The
+        trace was written by <code>intersect bind</code>.
+      </p>
+      <div id="timeline"></div>
+      <p id="chosen" role="status"></p>
+    </main>
+    <script type="module" src="./timeline.ts"></script>
+  </body>
+</html>
