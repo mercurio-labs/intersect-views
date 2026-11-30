@@ -405,23 +405,29 @@ export interface SymbolValue {
 /**
  * What to write on each model element's symbol at a time: its variables and
  * their values, and beside each the compared run's value where the two differ.
- * Elements the trace does not name are left out; a symbol needs a key.
+ * A value is listed under its signal's own element and under its component's.
+ * Signals the trace names no element for are left out; a symbol needs a key.
  */
 export function symbolValues(index: TraceIndex, time: number, other?: TraceIndex | null): Map<string, SymbolValue[]> {
   const symbols = new Map<string, SymbolValue[]>();
-  for (const [key, group] of index.byElement(time)) {
-    if (key.startsWith("component:")) continue;
-    const lines: SymbolValue[] = [];
-    for (const [variable, item] of group) {
-      const line: SymbolValue = { variable, text: formatValue(item) };
-      const match = other?.trace.signals.find(
-        (signal) => signal.component === item.signal.component && signal.variable === variable,
-      );
-      const value = match && other?.valueAt(match.id, time);
-      if (match && value !== undefined && value !== item.value) line.compared = formatValue({ signal: match, value });
-      lines.push(line);
+  const components = new Map(index.trace.components.map((component) => [component.id, component.element]));
+  for (const item of index.valuesAt(time)) {
+    const { signal } = item;
+    const line: SymbolValue = { variable: signal.variable, text: formatValue(item) };
+    const match = other?.trace.signals.find(
+      (candidate) => candidate.component === signal.component && candidate.variable === signal.variable,
+    );
+    const value = match && other?.valueAt(match.id, time);
+    if (match && value !== undefined && value !== item.value) line.compared = formatValue({ signal: match, value });
+    // A value belongs to its own element, such as an attribute, and to the
+    // element its component stands for, such as the part. A diagram may draw
+    // either, so it is offered on both.
+    for (const key of new Set([signal.element, components.get(signal.component)])) {
+      if (!key) continue;
+      const lines = symbols.get(key);
+      if (lines) lines.push(line);
+      else symbols.set(key, [line]);
     }
-    symbols.set(key, lines);
   }
   return symbols;
 }
