@@ -3,8 +3,8 @@
  *
  * A trace declares its signals once. Each entry carries only the signals that
  * changed, so the value of a signal at a time is its last recorded value at or
- * before that time. Every signal may name the model element it belongs to,
- * which is the key scene nodes carry as `binding.elementId`.
+ * before that time. Every signal may name the model element it belongs to, by
+ * the durable key scene nodes carry as `binding.key`.
  */
 
 export type TraceValue = string | number | boolean | null;
@@ -26,6 +26,11 @@ export interface TraceSignal {
   unit?: TraceUnit;
   /** The language's durable key for the model element this signal belongs to. */
   element?: string;
+  /**
+   * For an enumerated signal, the model element each value stands for, such as
+   * the state a state machine's `state` value names.
+   */
+  elements?: Record<string, string>;
 }
 
 export interface TraceCause {
@@ -218,6 +223,22 @@ export class TraceIndex {
       group.set(item.signal.variable, item);
     }
     return elements;
+  }
+
+  /**
+   * The model elements that are active at a time: for every signal whose
+   * current value names an element, that element. A view marks the nodes whose
+   * `binding.key` is in this set. No language knowledge is needed.
+   */
+  activeElements(time: number): Set<string> {
+    const active = new Set<string>();
+    for (const signal of this.trace.signals) {
+      if (!signal.elements) continue;
+      const value = this.valueAt(signal.id, time);
+      const key = typeof value === "string" && Object.hasOwn(signal.elements, value) ? signal.elements[value] : undefined;
+      if (key) active.add(key);
+    }
+    return active;
   }
 
   /** The times at which one signal changed, with the value it took. */

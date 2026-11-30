@@ -198,8 +198,10 @@ machine with `RUST_TEST_THREADS=1`.
 declares its signals once and each entry carries only the values that changed.
 `TraceIndex` answers what held at a time: `valueAt`, `valuesAt`, and `byElement`,
 which groups the values by the model element each signal names. That key is the
-one scene nodes carry as `binding.elementId`, so a view can look its own elements
-up in the slice. `compareTraces` matches two runs signal by signal and finds
+durable one scene nodes carry as `binding.key`, so a view can look its own
+elements up in the slice. `activeElements` gives the elements a signal's current
+value names, such as the active state; `DiagramCanvas.setActiveElements` marks
+their symbols. `compareTraces` matches two runs signal by signal and finds
 where they first differ.
 
 `@intersect/visualization/timeline` is a cursor over one run: scrub, play, step
@@ -208,7 +210,9 @@ through its `time` callback and a chosen model element through `element`. It
 shows the trace's own signals and knows no language.
 
 `harness/web/timeline.html` shows the battery example's recorded trace from
-`fixtures/traces/`. Canvases do not yet draw the slice on their symbols.
+`fixtures/traces/`, beside the state diagram of its power manager. The diagram
+marks the active state as the cursor moves. Canvases do not yet show values on
+symbols.
 
 ## Design and provenance
 

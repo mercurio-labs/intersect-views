@@ -5,11 +5,17 @@ import "./timeline.css";
 export interface TimelineCallbacks {
   /**
    * The cursor moved. `slice` holds the values at that time by model element,
-   * for a view to look its own elements up in.
+   * for a view to look its own elements up in, and `active` the elements a
+   * signal's current value names, such as the active state.
    */
-  time?(time: number, slice: Map<string, Map<string, SignalValue>>): void;
+  time?(time: number, slice: Map<string, Map<string, SignalValue>>, active: Set<string>): void;
   /** A model element was chosen, from a value row or from an event's cause. */
   element?(key: string): void;
+  /**
+   * A name to show for an element key. A trace carries durable keys, which are
+   * not meant to be read; the host knows the model and can name them.
+   */
+  label?(key: string): string | undefined;
 }
 
 const rates = [1, 4, 8, 32];
@@ -143,6 +149,10 @@ export class Timeline {
     return `${((time - this.index.start) / (this.index.end - this.index.start)) * 100}%`;
   }
 
+  private name(key: string): string {
+    return this.callbacks.label?.(key) || key;
+  }
+
   private stamp(time: number): string {
     return `${(this.index?.seconds(time) ?? 0).toFixed(3)} s`;
   }
@@ -196,7 +206,8 @@ export class Timeline {
         if (entry.cause?.rule) item.append(element("span", "timeline-cause", entry.cause.rule));
         const cause = entry.cause?.element;
         if (cause) {
-          const link = element("button", "timeline-element", cause);
+          const link = element("button", "timeline-element", this.name(cause));
+          link.title = cause;
           link.onclick = () => this.callbacks.element?.(cause);
           item.append(link);
         }
@@ -242,7 +253,9 @@ export class Timeline {
         const row = element("tr", "");
         const name = element("td", "timeline-key");
         if (first && !key.startsWith("component:")) {
-          const link = element("button", "timeline-element", key);
+          // A key the host cannot name is shown as its component, not as a hash.
+          const link = element("button", "timeline-element", this.callbacks.label?.(key) || item.signal.component);
+          link.title = key;
           link.onclick = () => this.callbacks.element?.(key);
           name.append(link);
         } else if (first) name.textContent = item.signal.component;
@@ -265,6 +278,6 @@ export class Timeline {
       }
     }
     this.values.replaceChildren(...rows);
-    this.callbacks.time?.(time, slice);
+    this.callbacks.time?.(time, slice, index.activeElements(time));
   }
 }

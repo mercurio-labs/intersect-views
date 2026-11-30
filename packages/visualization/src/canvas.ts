@@ -145,6 +145,7 @@ export class DiagramCanvas {
   private selectedPart?: string;
   private labelEnabled = false;
   private bindings = new Map<string, Binding>();
+  private active: Set<string> | null = null;
   private parts = new Map<
     string,
     {
@@ -739,6 +740,21 @@ export class DiagramCanvas {
   }
   private palettePaths: string[] = [];
   private palettePath = "";
+  /**
+   * Mark the symbols whose model element is active at the run's cursor, or
+   * pass null to clear. Keys are durable element keys, as in `binding.key`.
+   * The marking survives redraws until it is replaced.
+   */
+  setActiveElements(keys: ReadonlySet<string> | null) {
+    this.active = keys ? new Set(keys) : null;
+    this.paintActive();
+  }
+  private paintActive() {
+    for (const el of this.graph.querySelectorAll<SVGElement>("[data-binding]")) {
+      const key = this.bindings.get(el.dataset.binding!)?.key;
+      el.classList.toggle("diagram-active", !!key && !!this.active?.has(key));
+    }
+  }
   highlight(id: string | null) {
     this.selected = id ?? undefined;
     for (const el of this.graph.querySelectorAll<SVGElement>("[data-binding]"))
@@ -1407,6 +1423,7 @@ export class DiagramCanvas {
     if(restoreFocus)viewport.focus();
     this.transform();
     this.highlight(this.selected ?? null);this.paintSymbolSelection();
+    this.paintActive();
     this.paintTargets();
   }
   private chooseBranch(index:number,origin:SVGElement) {
