@@ -45,6 +45,7 @@ export const traceEntryKinds = [
   "run_start",
   "event_delivered",
   "input_rejected",
+  "event_emitted",
   "step_fired",
   "time_advanced",
   "sample",
@@ -152,7 +153,12 @@ export interface SignalValue {
 
 /** An entry that marks something happening, as opposed to a recording tick. */
 export function isEvent(entry: TraceEntry): boolean {
-  return entry.kind === "event_delivered" || entry.kind === "input_rejected" || entry.kind === "step_fired";
+  return (
+    entry.kind === "event_delivered" ||
+    entry.kind === "input_rejected" ||
+    entry.kind === "event_emitted" ||
+    entry.kind === "step_fired"
+  );
 }
 
 /** Answers what held at a time without rereading the entries each time. */
@@ -163,9 +169,13 @@ export class TraceIndex {
   readonly end: number;
   readonly events: readonly TraceEntry[];
   private readonly changes = new Map<number, { time: number; value: TraceValue }[]>();
+  private readonly componentElements = new Map<string, string>();
 
   constructor(trace: RunTrace) {
     this.trace = trace;
+    for (const component of trace.components) {
+      if (component.element) this.componentElements.set(component.id, component.element);
+    }
     for (const signal of trace.signals) this.changes.set(signal.id, []);
     for (const entry of trace.entries) {
       for (const [id, value] of Object.entries(entry.values ?? {})) {
@@ -210,14 +220,23 @@ export class TraceIndex {
   }
 
   /**
+   * The model element a signal is shown on: its own, or else the element its
+   * component stands for. Undefined when the trace names neither.
+   */
+  elementOf(signal: TraceSignal): string | undefined {
+    return signal.element ?? this.componentElements.get(signal.component);
+  }
+
+  /**
    * The slice: values at a time grouped by model element, then by variable.
-   * Signals with no element key are grouped under their component instead,
-   * keyed as `component:<id>`, so nothing recorded is hidden.
+   * A signal with no element of its own belongs to its component's element.
+   * Where the trace names neither, it is grouped under `component:<id>`, so
+   * nothing recorded is hidden.
    */
   byElement(time: number): Map<string, Map<string, SignalValue>> {
     const elements = new Map<string, Map<string, SignalValue>>();
     for (const item of this.valuesAt(time)) {
-      const key = item.signal.element ?? `component:${item.signal.component}`;
+      const key = this.elementOf(item.signal) ?? `component:${item.signal.component}`;
       let group = elements.get(key);
       if (!group) elements.set(key, (group = new Map()));
       group.set(item.signal.variable, item);
@@ -239,6 +258,24 @@ export class TraceIndex {
       if (key) active.add(key);
     }
     return active;
+  }
+
+  /**
+   * The model elements responsible for the most recent event at or before a
+   * time, such as the transition that fired: how the run came to be as it is.
+   * Events that share that tick all count. Empty before the first event.
+   */
+  firedElements(time: number): Set<string> {
+    const fired = new Set<string>();
+    let latest: number | undefined;
+    for (let at = this.events.length - 1; at >= 0; at -= 1) {
+      const entry = this.events[at];
+      if (entry.time > time) continue;
+      if (latest !== undefined && entry.time !== latest) break;
+      latest = entry.time;
+      if (entry.cause?.element) fired.add(entry.cause.element);
+    }
+    return fired;
   }
 
   /** The times at which one signal changed, with the value it took. */
@@ -355,6 +392,38 @@ export class TimelineCursor {
     this.seek(this.current + Math.max(1, ticks));
     return this.current < this.index.end;
   }
+}
+
+/** One line to show on a symbol: a variable and its value at the cursor. */
+export interface SymbolValue {
+  variable: string;
+  text: string;
+  /** The same variable in a compared run, when it holds something else. */
+  compared?: string;
+}
+
+/**
+ * What to write on each model element's symbol at a time: its variables and
+ * their values, and beside each the compared run's value where the two differ.
+ * Elements the trace does not name are left out; a symbol needs a key.
+ */
+export function symbolValues(index: TraceIndex, time: number, other?: TraceIndex | null): Map<string, SymbolValue[]> {
+  const symbols = new Map<string, SymbolValue[]>();
+  for (const [key, group] of index.byElement(time)) {
+    if (key.startsWith("component:")) continue;
+    const lines: SymbolValue[] = [];
+    for (const [variable, item] of group) {
+      const line: SymbolValue = { variable, text: formatValue(item) };
+      const match = other?.trace.signals.find(
+        (signal) => signal.component === item.signal.component && signal.variable === variable,
+      );
+      const value = match && other?.valueAt(match.id, time);
+      if (match && value !== undefined && value !== item.value) line.compared = formatValue({ signal: match, value });
+      lines.push(line);
+    }
+    symbols.set(key, lines);
+  }
+  return symbols;
 }
 
 /** A value as a person reads it, with its unit when one is declared. */

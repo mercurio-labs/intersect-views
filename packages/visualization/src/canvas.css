@@ -227,6 +227,43 @@
   stroke: var(--blue);
   stroke-width: 2.5;
 }
+/* The element behind the most recent event of a run: how it got here. */
+.diagram-edge.diagram-fired .edge-line {
+  stroke: var(--accent) !important;
+  stroke-width: 3.5;
+}
+.diagram-node.diagram-fired > .node-body {
+  stroke: var(--accent) !important;
+  stroke-width: 3 !important;
+}
+/* Active in the compared run only: outlined, so it reads as "the other one". */
+.diagram-node.diagram-compared .node-body:not(.diagram-node.diagram-compared .diagram-node .node-body) {
+  stroke: var(--accent) !important;
+  stroke-width: 2.5 !important;
+  stroke-dasharray: 6 4 !important;
+}
+/* A run's values, written above the symbol they belong to. */
+.node-values {
+  pointer-events: none;
+}
+.node-values rect {
+  fill: #1f2d3d;
+  stroke: none;
+}
+.node-values text {
+  fill: #fff;
+  font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.node-values .node-value-name {
+  fill: #b9c6d4;
+}
+.node-values .node-value-compared {
+  fill: #ffb27a;
+}
+.node-values.differs rect {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
 .diagram-selected > .node-body,
 .diagram-selected > rect {
   stroke: var(--accent);

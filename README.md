@@ -201,18 +201,28 @@ which groups the values by the model element each signal names. That key is the
 durable one scene nodes carry as `binding.key`, so a view can look its own
 elements up in the slice. `activeElements` gives the elements a signal's current
 value names, such as the active state; `DiagramCanvas.setActiveElements` marks
-their symbols. `compareTraces` matches two runs signal by signal and finds
-where they first differ.
+their symbols. A signal with no element of its own belongs to the element its
+component stands for. `firedElements` gives the elements behind the most recent
+event, such as the transition that fired, and `symbolValues` the lines to write
+on each element's symbol, with a compared run's value where it differs.
+`compareTraces` matches two runs signal by signal and finds where they first
+differ.
 
 `@intersect/visualization/timeline` is a cursor over one run: scrub, play, step
 between events, and compare with a second run. It reports the cursor's slice
-through its `time` callback and a chosen model element through `element`. It
-shows the trace's own signals and knows no language.
+through its `time` callback and a chosen model element through `element`. The
+callback's `marks` hold what a diagram can draw: pass them to
+`DiagramCanvas.setFiredElements`, `setElementValues` and `setComparedElements`.
+The last outlines what is active in the compared run only. It shows the
+trace's own signals and knows no language.
 
 `harness/web/timeline.html` shows the battery example's recorded trace from
 `fixtures/traces/`, beside the state diagram of its power manager. The diagram
-marks the active state as the cursor moves. Canvases do not yet show values on
-symbols.
+marks the active state as the cursor moves and the transition that led to it.
+A value is written on a symbol only where the trace names that symbol's
+element; in this fixture the signals name the state definition, which the view
+does not draw. `fixtures/traces/battery-reserve-*.trace.json` are the reserve
+study's two runs, whose battery and load signals name parts.
 
 ## Design and provenance
 
