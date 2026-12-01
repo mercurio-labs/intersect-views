@@ -35,7 +35,6 @@ example, run `npm run build:fmea` and open `/languages/fmea/web/`. See the
 | `/harness/web/` | Select an example and use **Capabilities** for the active example's walkthrough. Double-click a symbol to reveal its source. |
 | `/harness/web/m12.html` | Switch between checked presentation packages with reusable graphics, ports, rich text, and typed slots. |
 | `/harness/web/m14.html` | Try routing and bound-label placement in the M14 playground. |
-| `/previews/m12/` | Review the earlier visual prototype. [Prototype notes](previews/m12/README.md) |
 
 ## Embed and extend
 
