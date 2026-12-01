@@ -114,7 +114,7 @@ export function measuredRoutingRequest(scene:GraphScene,layout:Layout,presentati
   if(saved&&"routeConstraints" in saved)request.constraints=structuredClone(saved.routeConstraints as RoutingRequest["constraints"]);
   return request;
 }
-export function routeMeasuredLayout(scene:GraphScene,layout:Layout,presentation:Presentation,graphics:PresentationContext,context:RouteContext,measure:MeasureText,notation:NotationProfile=defaultNotation):Layout {
+export function routeMeasuredLayout(scene:GraphScene,layout:Layout,presentation:Presentation,graphics:PresentationContext,context:RouteContext,measure:MeasureText,notation:NotationProfile=defaultNotation,flow?:Point):Layout {
   const ownerFrames:Record<string,RoutedLabelFrame>=Object.create(null),request=measuredRoutingRequest(scene,layout,presentation,graphics,context,measure,ownerFrames),placements=graphPresentation(presentation,scene.view.key)?.labelPlacements??{};
   const paintedLabels=new Set(scene.edges.filter(edge=>labelText(edge.label).trim().length>0).map(edge=>logicalId("label",[edge.id,"edge.label"])));
   const definitions=new GraphicDefinitions(graphics.libraries,graphPresentation(presentation,scene.view.key)?.symbolOverrides);
@@ -192,7 +192,7 @@ export function routeMeasuredLayout(scene:GraphScene,layout:Layout,presentation:
   };
   // Strict avoidance first; an edge with no clean path relaxes alone rather than
   // blanking the whole diagram. Saved manual routes stay hard constraints.
-  let routing=routeGraph(request,undefined,{degrade:true}),markers=decorations(routing),labels=edgeLabels(routing,markers);
+  let routing=routeGraph(request,undefined,{degrade:true,flow}),markers=decorations(routing),labels=edgeLabels(routing,markers);
   const collisions=()=>{
     const unsettled:{id:string;owner:string}[]=[];
     const obstacles:RouteObstacle[]=[...markers.obstacles,...Object.entries(labels).filter(([id])=>paintedLabels.has(id)).map(([id,label])=>({id,kind:"solid" as const,box:label.box,excludeEdge:label.owner}))];
@@ -212,7 +212,7 @@ export function routeMeasuredLayout(scene:GraphScene,layout:Layout,presentation:
     // Empty bound parts keep their source hit/frame but paint no text. Their
     // invisible hit rectangles must not force other logical edges to detour.
     const obstacles=Object.entries(labels).filter(([id])=>paintedLabels.has(id)).map(([id,label])=>({id,kind:"solid" as const,box:label.box,excludeEdge:label.owner}));
-    const next=routeGraph({...request,obstacles:[...request.obstacles,...markers.obstacles,...obstacles]},routing.work,{degrade:true});
+    const next=routeGraph({...request,obstacles:[...request.obstacles,...markers.obstacles,...obstacles]},routing.work,{degrade:true,flow});
     routing=next;markers=decorations(routing);labels=edgeLabels(routing,markers);unsettled=collisions();settled=unsettled.length===0;
   }
   if(!settled)for(const label of unsettled)if(!labelDegradations.has(label.owner))labelDegradations.set(label.owner,{edgeId:label.owner,code:"routing.label.collisionDidNotSettle",relaxation:"labelPlacement"});

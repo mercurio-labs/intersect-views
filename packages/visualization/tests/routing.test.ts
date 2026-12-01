@@ -143,3 +143,45 @@ test("a saved manual route stays a hard constraint and a clean request reports n
   assert.throws(()=>validateRoutingResult(bad),/Empty routing degradation list/);
   bad.degraded=[{edgeId:"edge",code:"routing.impossible",relaxation:"none"}];assert.throws(()=>validateRoutingResult(bad),/Invalid routing degradation/);
 });
+function tree(trunks:"none"|"siblings"="siblings"):RoutingRequest {
+  // A parent above three children; the last child is far to one side and sits lower than its siblings.
+  const box=(id:string,x:number,y:number)=>({id,kind:"solid" as const,box:{x,y,width:100,height:60}});
+  const obstacles=[box("parent",400,0),box("left",0,200),box("middle",400,200),box("right",900,230)];
+  return {schemaVersion:1,context:{revision:1,viewKey:"view",scopeIdentity:"scope:tree",packageFingerprint:"0".repeat(64),generation:1},policy:{...defaultRoutingPolicy(),trunks},obstacles,
+    endpoints:obstacles.map(o=>({id:o.id,owner:o.id,point:{x:o.box.x+50,y:o.box.y+30},normal:{x:1,y:0},box:o.box,ancestors:[]})),
+    edges:["left","middle","right"].map(id=>({id:`to-${id}`,source:"parent",target:id,branchGroup:"children",styleKey:"tree"})),frames:{[ROOT_ROUTE_FRAME]:{x:0,y:0}},constraints:{}};
+}
+test("an edge to a symbol further along the flow leaves by the leading face and arrives by the trailing one",()=>{
+  const r=tree("none"),down={x:0,y:1};
+  // Without a flow the far child is entered from the side it faces.
+  assert.equal(routeGraph(r).paths["to-right"].targetTerminal.x,900);
+  const flowing=routeGraph(r,undefined,{flow:down});
+  for(const id of ["left","middle","right"]){
+    const path=flowing.paths[`to-${id}`],target=r.obstacles.find(o=>o.id===id)!.box;
+    assert.deepEqual(path.sourceTerminal,{x:450,y:60});assert.deepEqual(path.targetTerminal,{x:target.x+50,y:target.y});
+  }
+  // A target that is not further along the flow keeps the facing choice, as does an edge against the flow.
+  r.obstacles[3].box={x:900,y:40,width:100,height:60};r.endpoints[3].box=r.obstacles[3].box;r.endpoints[3].point={x:950,y:70};
+  assert.equal(routeGraph(r,undefined,{flow:down}).paths["to-right"].targetTerminal.x,900);
+  const back=tree("none");back.edges=[{id:"up",source:"left",target:"parent",branchGroup:null,styleKey:"tree"}];
+  assert.deepEqual(routeGraph(back,undefined,{flow:down}).paths.up,routeGraph(back).paths.up);
+});
+test("sibling branches along the flow turn on one bar halfway to the nearest of them",()=>{
+  const r=tree(),result=routeGraph(r,undefined,{flow:{x:0,y:1}});
+  for(const id of ["left","middle","right"]){
+    const points=result.paths[`to-${id}`].points;
+    // Parent bottom is at 60 and the nearest child top at 200.
+    assert.ok(points.some(p=>p.y===130),JSON.stringify(points));
+    assert.ok(points.filter((p,i)=>i&&p.y===points[i-1].y&&p.x!==points[i-1].x).every(p=>p.y===130),JSON.stringify(points));
+  }
+  assert.ok(result.sharedSegments.some(s=>s.members.length===3));
+  // A bar that would cross another symbol is not used; the edge still routes around it.
+  r.obstacles.push({id:"wall",kind:"solid",box:{x:600,y:100,width:60,height:60}});
+  const around=routeGraph(r,undefined,{flow:{x:0,y:1}});
+  assert.ok(!around.degraded);
+  const wall={x:592,y:92,width:76,height:76};
+  for(const path of Object.values(around.paths))for(const segment of path.segments)assert.ok(!segmentIntersectsBox(segment.from,segment.to,{x:wall.x+1,y:wall.y+1,width:wall.width-2,height:wall.height-2}));
+  // Rule sets that do not ask for sibling trunks get no bar.
+  const plain=routeGraph(tree("none"),undefined,{flow:{x:0,y:1}});
+  assert.deepEqual(plain.sharedSegments,[]);
+});

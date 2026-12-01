@@ -185,6 +185,14 @@ obstacle. The frame stays complete and interactive, `RoutingResult.degraded`
 lists each relaxation, and the canvas reports edges that had to cross a symbol.
 A saved manual route is a hard constraint and still fails with its edge ID.
 
+In a layered layout the router is told the direction the layers were stacked
+in. A symbol-to-symbol edge whose target lies further along that direction
+leaves by the leading face and arrives by the trailing one, however far apart
+the two sit across it; other edges keep the face that looks at the other end.
+Under a `siblings` trunk policy, branches from one source that run with the
+flow turn on one bar halfway to the nearest of them, as in an organisation
+chart. A bar that would cross a symbol is not used for that branch.
+
 A `ModelViews` provider may declare `snapshot_stable`. The host then computes
 its catalog once per accepted snapshot and prepared presentation instead of on
 every catalog, rendering and scene request. Navigation function results are
