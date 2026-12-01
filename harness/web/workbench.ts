@@ -88,8 +88,6 @@ export function mountWorkbench(options: { page: Page; example: string; openExamp
     }
     rail.append(section);
   }
-  const reference = document.createElement("details"); reference.className = "workbench-reference";
-  reference.innerHTML = `<summary>Reference</summary><a href="/previews/m12/">Earlier visual prototype <span>Concept only</span></a>`; rail.append(reference);
 
   const context = document.createElement("section"); context.className = "workbench-context";
   context.innerHTML = `<div><div class="workbench-breadcrumb"></div><h1></h1><p></p></div><div class="workbench-summary"><span class="workbench-form"></span><span class="workbench-count"></span></div>`;
