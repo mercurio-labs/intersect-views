@@ -39,6 +39,8 @@ scope.onmessage = async ({
     "elk.algorithm": packed ? "box" : "layered",
     "elk.direction": autoLayout === "top-down" ? "DOWN" : scene.layout.direction,
   };
+  // Connections between symbols follow the direction the layers were stacked in.
+  const flow = packed ? undefined : { RIGHT: { x: 1, y: 0 }, DOWN: { x: 0, y: 1 }, LEFT: { x: -1, y: 0 }, UP: { x: 0, y: -1 } }[placement["elk.direction"] as string];
   try {
     if(notation)validateNotation(notation);
     const canvas = new OffscreenCanvas(1, 1),
@@ -54,7 +56,7 @@ scope.onmessage = async ({
       const result=routeMeasuredLayout(scene,layout,presentation,presentationContext,{
         revision:scene.revision,viewKey:scene.view.key,scopeIdentity:`layout:${id}`,
         packageFingerprint:presentationContext.fingerprint,generation:id,
-      },measureGraphic,notation);
+      },measureGraphic,notation,flow);
       scope.postMessage({id,result});
     };
     if (hasGraphics(scene.nodes)) {

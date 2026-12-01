@@ -41,6 +41,10 @@ export interface RoutingOptions {
   /** Relax obstacle avoidance per edge instead of failing the whole request.
    * Manual constraints and global work limits always fail. */
   degrade?:boolean;
+  /** The axis a layered layout flows along, as a unit vector. A symbol-to-symbol
+   * edge whose target lies further along it leaves by the leading face and
+   * arrives by the trailing one, however far apart the two sit across it. */
+  flow?:Point;
 }
 export interface RoutingResult {
   schemaVersion:1; context:RouteContext; paths:Record<string,RoutedPath>;
@@ -210,18 +214,39 @@ export function routeGraph(request:RoutingRequest,work:RoutingResult["work"]={ex
   const result:RoutingResult={schemaVersion:1,context:{...context},paths:Object.create(null),sharedSegments:[],labelFrames:Object.create(null),extents:{x:0,y:0,width:0,height:0},work};
   const sorted=[...request.edges].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0),parallel=new Map<string,number>();
   const hardObstacles=obstacleOrder.filter(o=>!softObstacle(o.id)),degraded:RouteDegradation[]=[];
+  // Sibling branches already routed from one source. A later sibling leans
+  // toward running along them, so a fan-out reads as one trunk with branches.
+  const trunks=new Map<string,{from:Point;to:Point}[]>();
+  const trunkKey=(edge:RouteEdge)=>policy.trunks==="siblings"&&edge.branchGroup?JSON.stringify([edge.branchGroup,edge.source,edge.styleKey]):undefined;
+  const flow=options.flow,span=(e:RouteEndpoint)=>{
+    const b=e.box??{x:e.point.x,y:e.point.y,width:0,height:0},a=b.x*flow!.x+b.y*flow!.y,c=(b.x+b.width)*flow!.x+(b.y+b.height)*flow!.y;
+    return {lo:Math.min(a,c),hi:Math.max(a,c)};
+  };
+  // Both stubs and a turn between them need room along the flow.
+  const downstream=(source:RouteEndpoint,target:RouteEndpoint)=>!!flow&&span(target).lo-span(source).hi>=2*(policy.stubLength+policy.clearance);
+  // Sibling branches that run with the flow turn on one line, halfway between
+  // their source and the nearest of them, like the bar of an organisation chart.
+  const nearest=new Map<string,number>();
+  for(const edge of sorted){
+    const key=trunkKey(edge),source=endpoints.get(edge.source)!,target=endpoints.get(edge.target)!;
+    if(key&&downstream(source,target))nearest.set(key,Math.min(nearest.get(key)??Infinity,span(target).lo));
+  }
   // level 0 is strict; 1 ignores painted text; 2 ignores every obstacle.
   const routeEdge=(edge:RouteEdge,level:0|1|2)=>{
     const sortedObstacles=level?hardObstacles:obstacleOrder,free=level===2;
     let obstruction:string|undefined;
     const fail=(code:string):never=>{throw new RoutingFailure(code,[edge.id],obstruction?[obstruction]:[]);};
     const rawSource=endpoints.get(edge.source)!,rawTarget=endpoints.get(edge.target)!;
-    const terminal=(e:RouteEndpoint,toward:Point):RouteEndpoint=>{
+    const withFlow=downstream(rawSource,rawTarget);
+    const terminal=(e:RouteEndpoint,toward:Point,preferred?:Point):RouteEndpoint=>{
       if(!e.box)return e;
       const b=e.box,c={x:b.x+b.width/2,y:b.y+b.height/2},dx=toward.x-c.x,dy=toward.y-c.y;
-      const normal=Math.abs(dx)/b.width>=Math.abs(dy)/b.height?{x:dx>=0?1:-1,y:0}:{x:0,y:dy>=0?1:-1};
-      const directions=[normal,...[{x:1,y:0},{x:0,y:1},{x:-1,y:0},{x:0,y:-1}].filter(n=>n.x!==normal.x||n.y!==normal.y)];
-      for(const n of directions)for(const offset of [0,policy.stubLength+policy.clearance+2,-policy.stubLength-policy.clearance-2,b.width/4,-b.width/4]){
+      const facing=Math.abs(dx)/b.width>=Math.abs(dy)/b.height?{x:dx>=0?1:-1,y:0}:{x:0,y:dy>=0?1:-1};
+      const directions=[preferred,facing,{x:1,y:0},{x:0,y:1},{x:-1,y:0},{x:0,y:-1}].filter((n,i,all):n is Point=>!!n&&all.findIndex(o=>!!o&&o.x===n.x&&o.y===n.y)===i);
+      for(const n of directions){
+        // Offsets run along the face: across the width of a top or bottom face, down the height of a side.
+        const quarter=(n.x?b.height:b.width)/4;
+        for(const offset of [0,policy.stubLength+policy.clearance+2,-policy.stubLength-policy.clearance-2,quarter,-quarter]){
         const at={x:n.x?c.x+n.x*b.width/2:Math.max(b.x+1,Math.min(b.x+b.width-1,c.x+offset)),y:n.y?c.y+n.y*b.height/2:Math.max(b.y+1,Math.min(b.y+b.height-1,c.y+offset))};
         const end={x:at.x+n.x*policy.stubLength,y:at.y+n.y*policy.stubLength};
         const blocked=!free&&sortedObstacles.some(o=>{
@@ -231,10 +256,10 @@ export function routeGraph(request:RoutingRequest,work:RoutingResult["work"]={ex
           return segmentIntersectsBox(at,end,inflated(o.box,policy.clearance+reserve));
         });
         if(!blocked)return {...e,point:at,normal:n};
-      }
+      }}
       return fail("routing.terminal.noFreeAttachment");
     };
-    const source=terminal(rawSource,rawTarget.point),target=terminal(rawTarget,source.point);
+    const source=terminal(rawSource,rawTarget.point,withFlow?{x:flow!.x,y:flow!.y}:undefined),target=terminal(rawTarget,source.point,withFlow?{x:-flow!.x||0,y:-flow!.y||0}:undefined);
     const common=[source.owner,...source.ancestors].find(id=>[target.owner,...target.ancestors].includes(id));
     const logical=[source.owner,...(source.logicalAncestors??source.ancestors)].find(id=>[target.owner,...(target.logicalAncestors??target.ancestors)].includes(id));
     const frame=logical??ROOT_ROUTE_FRAME, constraint=Object.hasOwn(request.constraints,edge.id)?request.constraints[edge.id]:undefined;
@@ -316,6 +341,13 @@ export function routeGraph(request:RoutingRequest,work:RoutingResult["work"]={ex
       if(!checkpoint&&!free)fail("routing.parallel.noFreeLane");
       extra.push(checkpoint??candidates[0]);
     }
+    const bar=nearest.get(trunkKey(edge)??"");
+    if(withFlow&&bar!==undefined&&!extra.length&&!manual.length&&!startGates.length&&!endGates.length){
+      const at=(span(rawSource).hi+bar)/2,turn=(p:Point)=>({x:coord(flow!.x?at*flow!.x:p.x),y:coord(flow!.y?at*flow!.y:p.y)});
+      const leave=turn(start),arrive=turn(end);
+      // Only when the whole bar is free; otherwise the search finds its own way.
+      if(clear(start,leave)&&clear(leave,arrive)&&clear(arrive,end))extra.push(leave,arrive);
+    }
     const checkpoints=[start,...startGates,...manual,...extra,...endGates,end];
     const xs=new Set<number>(),ys=new Set<number>();
     const add=(p:Point)=>{const x=coord(p.x),y=coord(p.y);if((!xs.has(x)&&xs.size===LIMIT.coordinates)||(!ys.has(y)&&ys.size===LIMIT.coordinates))fail("routing.limit.coordinates");xs.add(x);ys.add(y);};checkpoints.forEach(add);
@@ -328,6 +360,10 @@ export function routeGraph(request:RoutingRequest,work:RoutingResult["work"]={ex
     if(xs.size>LIMIT.coordinates||ys.size>LIMIT.coordinates)fail("routing.limit.coordinates");
     const x=[...xs].sort((a,b)=>a-b),y=[...ys].sort((a,b)=>a-b),xIndex=new Map(x.map((v,i)=>[v,i])),yIndex=new Map(y.map((v,i)=>[v,i]));
     let expansions=0;
+    const laid=trunks.get(trunkKey(edge)??"")??[];
+    const alongTrunk=(a:Point,b:Point)=>laid.some(s=>a.x===b.x
+      ?s.from.x===a.x&&s.to.x===a.x&&Math.min(a.y,b.y)>=Math.min(s.from.y,s.to.y)&&Math.max(a.y,b.y)<=Math.max(s.from.y,s.to.y)
+      :s.from.y===a.y&&s.to.y===a.y&&Math.min(a.x,b.x)>=Math.min(s.from.x,s.to.x)&&Math.max(a.x,b.x)<=Math.max(s.from.x,s.to.x));
     const search=(from:Point,to:Point):Point[]=>{
       if(equal(from,to))return [from];
       const q=new Queue(),costs=new Map<number,number>();
@@ -342,7 +378,8 @@ export function routeGraph(request:RoutingRequest,work:RoutingResult["work"]={ex
         for(const [dx,dy,dir]of [[-1,0,1],[0,-1,2],[0,1,2],[1,0,1]]){
           const xi=current.x+dx,yi=current.y+dy;if(xi<0||yi<0||xi>=x.length||yi>=y.length)continue;
           const next={x:x[xi],y:y[yi]};if(!clear(at,next))continue;
-          const cost=current.cost+manhattan(at,next)+(current.dir&&current.dir!==dir?20:0),k=key(xi,yi,dir);
+          // A small discount settles ties between equal routes in favour of the trunk.
+          const cost=current.cost+manhattan(at,next)*(laid.length&&alongTrunk(at,next)?.98:1)+(current.dir&&current.dir!==dir?20:0),k=key(xi,yi,dir);
           if(cost>=(costs.get(k)??Infinity))continue;
           if(costs.size>=LIMIT.expansions*4)fail("routing.limit.states");
           costs.set(k,cost);q.push({key:k,x:xi,y:yi,dir,cost,score:cost+manhattan(next,to),previous:current});
@@ -358,6 +395,7 @@ export function routeGraph(request:RoutingRequest,work:RoutingResult["work"]={ex
     if(points.length>LIMIT.vertices||points.length<2||points.every(p=>equal(p,points[0])))fail("routing.limit.vertices");
     result.work.segments+=points.length-1;if(result.work.segments>LIMIT.segments)fail("routing.limit.segments");
     result.paths[edge.id]={edgeId:edge.id,frame,sourceTerminal:{...source.point},targetTerminal:{...target.point},points,gates,segments:points.slice(1).map((p,i)=>({id:JSON.stringify([context.generation,edge.id,i]),from:points[i],to:p}))};
+    const trunk=trunkKey(edge);if(trunk&&!manual.length)trunks.set(trunk,[...laid,...result.paths[edge.id].segments.map(s=>({from:s.from,to:s.to}))]);
   };
   for(const edge of sorted) {
     const pair=JSON.stringify([edge.source,edge.target]),lane=parallel.get(pair),segments=result.work.segments;
