@@ -97,6 +97,7 @@ export class GridCanvas {
   setStale() {
     this.stale = true;
     this.seq++;
+    this.callbacks.gridSelection?.(null);
     this.actions.replaceChildren(
       el("span", "Stale grid — analyze source to edit."),
     );
@@ -375,6 +376,7 @@ export class GridCanvas {
       case "Escape":
         this.seq++;
         this.member = undefined;
+        this.callbacks.gridSelection?.(null);
         this.actions.replaceChildren(el("span", "Action canceled"));
         return;
       default:
@@ -395,7 +397,10 @@ export class GridCanvas {
       cell = this.cell();
     const seq = ++this.seq;
     this.actions.replaceChildren();
-    if (!row || !column) return;
+    if (!row || !column) {
+      this.callbacks.gridSelection?.(null);
+      return;
+    }
     this.actions.append(el("strong", `${row.label} → ${column.label}`));
     if (cell) {
       const reveal = el("button", "Reveal source");
@@ -441,6 +446,9 @@ export class GridCanvas {
       if (cell.origin === "derived")
         this.actions.append(el("span", "Derived relation — read-only."));
     }
+    this.callbacks.gridSelection?.(
+      cell?.members.find((member) => member.id === this.member)?.binding ?? null,
+    );
     if (g.kind === "table") {
       if (cell) {
         const copy = el("button", "Copy value");

@@ -7,5 +7,6 @@
     "noEmit": false,
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/workbench-runtime.ts", "src/workbench-host.worker.ts"]
 }

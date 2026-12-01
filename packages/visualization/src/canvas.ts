@@ -78,6 +78,7 @@ export interface Callbacks {
     column: string,
     member?: string,
   ): Promise<GridTargetResponse | null>;
+  gridSelection?(binding: Binding | null): void;
   scope?(operation: ScopeOp): void;
   view(key: string): void;
   select(binding: Binding, reveal: boolean): void;

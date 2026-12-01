@@ -54,6 +54,15 @@ documents. See the [architecture](docs/architecture.md) and
 | TypeScript | The [ViewSession](packages/visualization/src/session.ts), [ViewCanvas](packages/visualization/src/view-canvas.ts), and [wire types and validators](packages/visualization/src/protocol.ts) are exposed through the [package exports](package.json). |
 | Working implementation | Follow the [harness](harness/src/lib.rs) or an authored [FMEA view](languages/fmea/README.md) from model source to scene. |
 
+### Connected Workbench bundle
+
+After `npm run build:harness` and `npm run build:fmea`, run
+`npm run build:workbench`. Pass `target/workbench-views` to the connected
+Mercurio server with `--views-dist`. The directory contains the shared widget
+module, layout and language workers, and the FMEA Pump and Structural Routing
+starter sources. The Workbench saves project source through the connected
+server and applies source edits through each language's checked host.
+
 Generate the contracts and engine API reference with rustdoc.
 
 ```sh
