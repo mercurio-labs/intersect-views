@@ -5,7 +5,7 @@ use intersect_model::{
         bundle::{DefinitionBundle, SourceId},
         ecore::ParseLimits,
         rcore_behavior::{
-            ir_v2::{Effect, EntrySelection, Limits, TypeNode},
+            ir_v2::{Effect, EntrySelection, Limits, SavedExecutable, TypeNode},
             modules::{ModuleIndex, ModuleIndexPreparation, SymbolId, SymbolKind},
             types::{CollectionKind, Scalar},
         },
@@ -31,6 +31,33 @@ pub(crate) struct Functions<'a> {
     pub functions: BTreeMap<String, Function<'a>>,
     pub rules: Vec<RuleSet>,
     pub queries: BTreeMap<(String, String), crate::grid_query::GridQuery>,
+    pub origin: ViewFunctionOrigin,
+}
+/// A language's compiled view functions as a host cache keeps them, so a
+/// later start restores them instead of compiling them again
+/// (`Host::saved_view_functions`, `Host::from_prepared_with_saved_functions`).
+///
+/// It is trusted as Model's `VerifiedExecutable::load_trusted` requires: only
+/// what this build of the host saved for this same language definition, from
+/// storage the host vouches for, never model or network input. The format is
+/// private to one build; a cache from another build is not expected to load.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedViewFunctions {
+    /// Function names in the host's order, one image each.
+    names: Vec<String>,
+    images: Vec<SavedExecutable>,
+}
+/// How a host came by its view functions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ViewFunctionOrigin {
+    /// Compiled from the language's sources; no saved functions were offered.
+    Compiled,
+    /// Restored from the saved functions that were offered.
+    Restored,
+    /// Saved functions were offered and not used, for the reason given, so
+    /// the functions were compiled from the language's sources instead.
+    Recompiled(String),
 }
 self_cell::self_cell! {pub(crate) struct Runtime {owner:Language,#[covariant] dependent:Functions,}}
 impl std::ops::Deref for Runtime {
@@ -44,7 +71,15 @@ impl Runtime {
         Self::from_language(Language::new(definition)?)
     }
     pub(crate) fn from_language(language: Language) -> Result<Self, String> {
-        Self::try_new(language, |language| Functions::compile(language))
+        Self::from_language_saved(language, None)
+    }
+    pub(crate) fn from_language_saved(
+        language: Language,
+        saved: Option<SavedViewFunctions>,
+    ) -> Result<Self, String> {
+        Self::try_new(language, move |language| {
+            Functions::compile(language, saved)
+        })
     }
     pub fn cache(&self) -> &Functions<'_> {
         self.borrow_dependent()
@@ -390,7 +425,18 @@ impl<'a> Functions<'a> {
         }
         Ok(())
     }
-    fn compile(language: &'a Language) -> Result<Self, String> {
+    /// The compiled functions in the form a host cache keeps.
+    pub fn saved(&self) -> SavedViewFunctions {
+        SavedViewFunctions {
+            names: self.functions.keys().cloned().collect(),
+            images: self
+                .functions
+                .values()
+                .map(|function| function.function.executable().save())
+                .collect(),
+        }
+    }
+    fn compile(language: &'a Language, saved: Option<SavedViewFunctions>) -> Result<Self, String> {
         if language
             .definition
             .view_functions
@@ -447,29 +493,63 @@ impl<'a> Functions<'a> {
                 .entry(name.clone())
                 .or_insert_with(|| "model view catalog".into());
         }
-        let mut selected = Vec::with_capacity(entries.len());
-        let mut origins = Vec::with_capacity(entries.len());
-        for (name, origin) in entries {
-            let symbol = resolve(language, &bundle, &name, &mut indexes)
-                .map_err(|e| format!("Rule {origin}: {e}"))?;
-            selected.push(EntrySelection {
-                symbol,
-                types: vec![],
-                arguments: vec![],
-            });
-            origins.push((name, origin));
+        // Saved functions stand in for the compile only when they are exactly
+        // the functions this definition asks for; Model then checks that each
+        // image was verified against exactly these sources. Anything else is
+        // a stale cache: compile, and say why.
+        let limits = &language.definition.view_execution_limits;
+        let mut origin = ViewFunctionOrigin::Compiled;
+        let mut restored = None;
+        if let Some(saved) = saved {
+            if !saved.names.iter().eq(entries.keys()) || saved.names.len() != saved.images.len() {
+                origin = ViewFunctionOrigin::Recompiled(
+                    "the saved functions are not the ones this language asks for".into(),
+                );
+            } else {
+                match SourceModelFunction::from_prepared_saved(
+                    prepared,
+                    additional.clone(),
+                    saved.images,
+                    &Limits::default(),
+                    limits.clone(),
+                ) {
+                    Ok(functions) => {
+                        origin = ViewFunctionOrigin::Restored;
+                        restored = Some(functions);
+                    }
+                    Err(error) => origin = ViewFunctionOrigin::Recompiled(error),
+                }
+            }
         }
-        let compiled = SourceModelFunction::from_prepared_many(
-            prepared,
-            additional,
-            &selected,
-            &Limits::default(),
-            language.definition.view_execution_limits.clone(),
-            ParseLimits {
-                source_bytes: 1_000_000,
-            },
-        )
-        .map_err(|e| format!("View function batch: {e}"))?;
+        let (compiled, origins): (Vec<_>, Vec<_>) = match restored {
+            Some(functions) => (functions, entries.into_iter().collect()),
+            None => {
+                let mut selected = Vec::with_capacity(entries.len());
+                let mut origins = Vec::with_capacity(entries.len());
+                for (name, origin) in entries {
+                    let symbol = resolve(language, &bundle, &name, &mut indexes)
+                        .map_err(|e| format!("Rule {origin}: {e}"))?;
+                    selected.push(EntrySelection {
+                        symbol,
+                        types: vec![],
+                        arguments: vec![],
+                    });
+                    origins.push((name, origin));
+                }
+                let compiled = SourceModelFunction::from_prepared_many(
+                    prepared,
+                    additional,
+                    &selected,
+                    &Limits::default(),
+                    limits.clone(),
+                    ParseLimits {
+                        source_bytes: 1_000_000,
+                    },
+                )
+                .map_err(|e| format!("View function batch: {e}"))?;
+                (compiled, origins)
+            }
+        };
         if compiled.len() != origins.len() {
             return Err("Incomplete view function batch".into());
         }
@@ -563,6 +643,7 @@ impl<'a> Functions<'a> {
             functions,
             rules,
             queries,
+            origin,
         };
         result.validate(language)?;
         Ok(result)
