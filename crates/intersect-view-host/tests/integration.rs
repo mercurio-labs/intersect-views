@@ -12,7 +12,8 @@ use intersect_text::{
 };
 use intersect_view_host::{
     Host, LoadedModel, LoadedSources, ModelView, ModelViewContext, ModelViews, NoCommands,
-    PreparedLanguageProvider, ProjectMetadata, SourceLoader,
+    PreparedLanguageProvider, ProjectMetadata, SavedViewFunctions, SourceLoader,
+    ViewFunctionOrigin,
 };
 use serde_json::{Value, json};
 use std::{cell::Cell, collections::BTreeMap, rc::Rc, sync::Arc};
@@ -115,6 +116,16 @@ impl Fixture {
         Self::with_backing(library, false)
     }
     fn with_backing(library: &'static str, mount: bool) -> Result<Self> {
+        Self::with_saved(library, mount, None, "")
+    }
+    /// A host offered `saved` view functions, for a language whose view
+    /// module also has `extra` appended.
+    fn with_saved(
+        library: &'static str,
+        mount: bool,
+        saved: Option<SavedViewFunctions>,
+        extra: &str,
+    ) -> Result<Self> {
         let mut definition = intersect_view_harness::definition();
         definition
             .view_functions
@@ -125,6 +136,12 @@ impl Fixture {
                 "\npub fn catalogChildren(self:h.Box)->Sequence<h.Box> = [self];\n\
              pub fn catalogTitle(self:h.Box)->String = self.name + \" catalog\";\n",
             );
+        definition
+            .view_functions
+            .last_mut()
+            .ok_or("No view module")?
+            .text
+            .push_str(extra);
         let module = definition
             .view_functions
             .last_mut()
@@ -165,7 +182,7 @@ impl Fixture {
         } else {
             None
         };
-        let host = Host::from_prepared(
+        let host = Host::from_prepared_with_saved_functions(
             definition,
             Box::new(Provider {
                 compilation,
@@ -181,6 +198,7 @@ impl Fixture {
                 mounted,
             }),
             Box::new(intersect_view_harness::HarnessCommands),
+            saved,
         )?;
         let sources = vec![
             Source {
@@ -770,5 +788,77 @@ fn a_snapshot_stable_catalog_is_asked_once_per_accepted_model() -> Result {
     assert_eq!(f.analyze(2, true)?["clean"], true);
     assert_eq!(f.host.view_catalog(2)?.views.len(), first.views.len());
     assert_eq!(asked.get(), 2);
+    Ok(())
+}
+
+#[test]
+fn saved_view_functions_restore_the_same_host_and_a_stale_cache_compiles() -> Result {
+    let scene = |f: &mut Fixture| -> Result<(Value, Value)> {
+        let analysis = f.analyze(1, false)?;
+        let owner = f.owner("Alpha")?;
+        let scene = call(
+            &mut f.host,
+            "views/scene",
+            json!({
+                "revision":1,"viewKey":"structure-1",
+                "scope":{"schemaVersion":1,"ops":[{"op":"addSeed","element":owner}]}
+            }),
+        )?;
+        Ok((analysis, scene))
+    };
+    let mut compiled = Fixture::new()?;
+    assert_eq!(
+        compiled.host.view_function_origin(),
+        &ViewFunctionOrigin::Compiled
+    );
+    // A host cache keeps the functions as bytes and reads them back.
+    let bytes =
+        serde_json::to_vec(&compiled.host.saved_view_functions()).map_err(|e| e.to_string())?;
+    let saved = || -> Result<Option<SavedViewFunctions>> {
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|e| e.to_string())
+    };
+    let mut restored = Fixture::with_saved(LIBRARY, false, saved()?, "")?;
+    assert_eq!(
+        restored.host.view_function_origin(),
+        &ViewFunctionOrigin::Restored
+    );
+    assert_eq!(scene(&mut restored)?, scene(&mut compiled)?);
+    // Saving a restored host gives the same cache again.
+    assert_eq!(
+        serde_json::to_vec(&restored.host.saved_view_functions()).map_err(|e| e.to_string())?,
+        bytes
+    );
+    // The view module changed after the cache was made: the images name
+    // another source, so the host compiles and reports why.
+    let mut changed = Fixture::with_saved(
+        LIBRARY,
+        false,
+        saved()?,
+        "\npub fn later(self:h.Box)->String = self.name;\n",
+    )?;
+    assert!(
+        matches!(
+            changed.host.view_function_origin(),
+            ViewFunctionOrigin::Recompiled(_)
+        ),
+        "{:?}",
+        changed.host.view_function_origin()
+    );
+    assert_eq!(scene(&mut changed)?, scene(&mut compiled)?);
+    // A cache for another set of functions is not used either.
+    let mut other: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    other["names"].as_array_mut().ok_or("No names")?.swap(0, 1);
+    let other = Fixture::with_saved(
+        LIBRARY,
+        false,
+        Some(serde_json::from_value(other).map_err(|e| e.to_string())?),
+        "",
+    )?;
+    assert!(matches!(
+        other.host.view_function_origin(),
+        ViewFunctionOrigin::Recompiled(_)
+    ));
     Ok(())
 }

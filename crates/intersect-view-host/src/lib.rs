@@ -41,6 +41,7 @@ use intersect_views::{MAX_WIRE_INTEGER, Position, PrepareCommand, SourcePatch};
 pub use language::{LanguageDefinition, PreparedLanguageProvider};
 use project_model::AcceptedModel;
 pub use project_model::{ProjectModel, ProjectObject};
+pub use runtime::{SavedViewFunctions, ViewFunctionOrigin};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -285,10 +286,29 @@ impl Host {
         loader: Box<dyn SourceLoader>,
         commands: Box<dyn Commands>,
     ) -> Result<Self, String> {
+        Self::from_prepared_with_saved_functions(
+            language, provider, metamodel, loader, commands, None,
+        )
+    }
+    /// `from_prepared`, restoring the language's view functions from `saved`
+    /// (what `saved_view_functions` returned in an earlier run of this same
+    /// build for this same definition) instead of compiling them. The caller
+    /// vouches for `saved` as `SavedViewFunctions` describes. Saved functions
+    /// that do not fit are not an error: the host compiles as `from_prepared`
+    /// does, and `view_function_origin` says why.
+    pub fn from_prepared_with_saved_functions(
+        language: LanguageDefinition,
+        provider: Box<dyn PreparedLanguageProvider>,
+        metamodel: Arc<Metamodel>,
+        loader: Box<dyn SourceLoader>,
+        commands: Box<dyn Commands>,
+        saved: Option<SavedViewFunctions>,
+    ) -> Result<Self, String> {
         Ok(Self {
-            language: runtime::Runtime::from_language(language::Language::from_prepared(
-                language, provider, metamodel,
-            )?)?,
+            language: runtime::Runtime::from_language_saved(
+                language::Language::from_prepared(language, provider, metamodel)?,
+                saved,
+            )?,
             initialized: false,
             presentation: None,
             commands,
@@ -305,6 +325,14 @@ impl Host {
             project_epoch: Rc::new(()),
             next_transaction: 0,
         })
+    }
+    /// This host's compiled view functions, for a host cache to keep.
+    pub fn saved_view_functions(&self) -> SavedViewFunctions {
+        self.language.cache().saved()
+    }
+    /// Whether the view functions were compiled or restored.
+    pub fn view_function_origin(&self) -> &ViewFunctionOrigin {
+        &self.language.cache().origin
     }
     fn source_text(&self, uri: &str) -> Option<&String> {
         self.sources
