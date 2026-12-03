@@ -13,6 +13,7 @@ mod language;
 pub mod load;
 mod positions;
 mod presentation;
+pub mod project_files;
 mod project_model;
 mod runtime;
 mod scenes;
@@ -427,6 +428,7 @@ impl Host {
                 )
             }
             Method::ViewsPreparePresentation => self.prepare_presentation(params),
+            Method::WorkspaceFiles => project_files::answer(&self.file_rules(), params),
             Method::WorkspaceAnalyze => {
                 self.invalidate();
                 self.sources.clear();
@@ -609,16 +611,22 @@ impl Host {
         };
         candidate.analysis
     }
+    /// What this language's project folder holds: its sources by extension
+    /// and the files every project may carry.
+    pub fn file_rules(&self) -> project_files::FileRules {
+        project_files::FileRules::new(&self.language.definition.file_extensions, vec![])
+    }
     fn candidate(&self, request: ProjectRequest) -> Result<editing::Candidate, String> {
         if request.revision > MAX_WIRE_INTEGER {
             return Err("Revision exceeds the portable JSON integer range".into());
         }
-        if request.sources.len() > 256
+        let limits = project_files::LIMITS;
+        if request.sources.len() > limits.sources
             || request
                 .sources
                 .iter()
-                .try_fold(0usize, |sum, s| sum.checked_add(s.text.len()))
-                .is_none_or(|size| size > 8 * 1024 * 1024)
+                .try_fold(0u64, |sum, s| sum.checked_add(s.text.len() as u64))
+                .is_none_or(|size| size > limits.source_bytes)
         {
             return Err("Workspace exceeds 256 sources or 8 MiB of model text".into());
         }

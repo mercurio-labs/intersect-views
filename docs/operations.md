@@ -22,3 +22,4 @@
 | `views/scene` | Read | Stable | Analysis | Returns the scene for a view with the requested scope and palette. |
 | `views/targets` | Read | Preview | Analysis | Lists the eligible target symbols for a tool in a view. |
 | `workspace/analyze` | Change | Stable | Language | Analyzes the supplied buffers and returns diagnostics and project nodes for their revision. |
+| `workspace/files` | Read | Stable | Language | Decides which files of a listed folder belong to the project, what kind each is and the name the host knows it by. |
