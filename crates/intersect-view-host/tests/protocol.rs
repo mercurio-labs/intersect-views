@@ -549,3 +549,73 @@ fn oversized_wasm_allocation_cannot_replay_the_previous_request() -> Result {
     assert_eq!(response(&mut transport)?["protocolVersion"], 2);
     Ok(())
 }
+
+#[test]
+fn shared_operation_catalog_on_a_fresh_harness() -> Result {
+    use intersect_view_host::catalog::{merged, operations, to_json};
+    let entries = operations();
+    let sorted = merged(&[entries]);
+    assert_eq!(sorted.len(), entries.len());
+    assert!(sorted.windows(2).all(|pair| pair[0].name < pair[1].name));
+    let mut host = host()?;
+    assert_eq!(
+        call(&mut host, "host/operations", json!({}))?,
+        to_json(&sorted)
+    );
+    let mut rows = String::new();
+    for entry in sorted {
+        let reply = host.dispatch(json!({"method":entry.name,"params":{}}));
+        assert_ne!(
+            reply.err(),
+            Some(format!("Unsupported language method: {}", entry.name))
+        );
+        if let Some(schema) = entry.params_schema {
+            assert_eq!(serde_json::from_str::<Value>(schema)?["type"], "object");
+        }
+        use std::fmt::Write;
+        writeln!(
+            rows,
+            "| `{}` | {:?} | {:?} | {} |",
+            entry.name, entry.effect, entry.needs, entry.summary
+        )?;
+    }
+    assert_eq!(
+        include_str!("../../../docs/operations.md")
+            .split_once("| --- | --- | --- | --- |\n")
+            .ok_or("Missing table header")?
+            .1,
+        rows
+    );
+    Ok(())
+}
+
+#[test]
+fn later_catalog_layers_override_by_name_and_sort() {
+    use intersect_view_host::catalog::*;
+    const BASE: Operation = Operation {
+        name: "z",
+        effect: Effect::Read,
+        stability: Stability::Stable,
+        summary: "Base.",
+        needs: Needs::Nothing,
+        params_schema: None,
+        feature: None,
+    };
+    let entries = merged(&[
+        &[BASE],
+        &[
+            Operation {
+                summary: "Override.",
+                ..BASE
+            },
+            Operation { name: "a", ..BASE },
+        ],
+    ]);
+    assert_eq!(
+        entries
+            .iter()
+            .map(|e| (e.name, e.summary))
+            .collect::<Vec<_>>(),
+        [("a", "Base."), ("z", "Override.")]
+    );
+}
