@@ -134,6 +134,8 @@ type SceneKeys = BTreeMap<String, Option<intersect_view_engine::ElementId>>;
 pub(crate) struct Snapshot {
     accepted: AcceptedModel,
     keys: BTreeMap<String, String>,
+    /// Declaration paths that two declarations share. They bind nothing.
+    shared_keys: BTreeSet<String>,
     objects: BTreeMap<usize, intersect_model::core::frozen::ObjId>,
     scene_keys: OnceCell<Result<SceneKeys, String>>,
     /// The checked view catalog for this accepted model, keyed by the prepared
@@ -742,7 +744,8 @@ impl Host {
             };
             snapshot = Some(Snapshot {
                 accepted,
-                keys,
+                keys: keys.bound,
+                shared_keys: keys.shared,
                 objects,
                 scene_keys: OnceCell::new(),
                 views: std::cell::RefCell::new(None),
@@ -891,6 +894,7 @@ impl Host {
         if identity::name(object, &self.language.definition.name_features).is_some()
             && self.editable.contains(object.resource())
             && snapshot.keys.get(&binding.key).map(String::as_str) != Some(object.identity())
+            && !snapshot.shared_keys.contains(&binding.key)
         {
             return Err("Missing named element key".into());
         }

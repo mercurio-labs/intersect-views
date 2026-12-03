@@ -417,16 +417,23 @@ impl Host {
         if let Some(rejection) = candidate.rejection.take() {
             return Err(rejection);
         }
-        let model = &candidate
+        let proposed = candidate
             .snapshot
             .as_ref()
-            .ok_or_else(|| error("Proposed edit has no clean accepted model"))?
-            .model();
+            .ok_or_else(|| error("Proposed edit has no clean accepted model"))?;
+        // Text may give two declarations one path; a diagram edit may not,
+        // because that would unbind what saved diagrams already show.
+        if !proposed.shared_keys.is_subset(&snapshot.shared_keys) {
+            return Err(error(
+                "The edit would give two declarations the same path, which saved diagrams cannot tell apart",
+            ));
+        }
+        let model = &proposed.model();
         let created = model
             .objects()
             .filter_map(|o| {
                 let key = identity::key(o, &self.language.definition.name_features, &[]).ok()?;
-                if snapshot.keys.contains_key(&key) {
+                if snapshot.keys.contains_key(&key) || snapshot.shared_keys.contains(&key) {
                     return None;
                 }
                 let parent = o.container()?;

@@ -436,11 +436,27 @@ fn generic_rcore_and_ecore_languages_use_configured_names_and_anonymous_keys() -
     Ok(())
 }
 #[test]
-fn ambiguous_named_paths_are_rejected_before_publication() -> Result {
+fn a_path_two_declarations_share_still_analyses_and_locates_both() -> Result {
     let mut host = Host::new(mini(true, false), Box::new(NoCommands))?;
-    let bad = "root Custom { note \"Repeated\"; note \"Repeated\"; }";
-    let error=host.dispatch(json!({"method":"workspace/analyze","params":{"revision":1,"sources":[{"uri":"custom.mini","text":bad}]}})).err().ok_or("Expected ambiguity")?;
-    assert!(error.contains("Ambiguous"), "{error}");
+    let text = "root Custom { note \"Repeated\"; note \"Repeated\"; note \"Once\"; }";
+    let analysis = call(
+        &mut host,
+        "workspace/analyze",
+        json!({"revision":1,"sources":[{"uri":"custom.mini","text":text}]}),
+    )?;
+    assert_eq!(analysis["clean"], true);
+    let mut located = vec![];
+    for (byte, _) in text.match_indices("note") {
+        located.push(call(
+            &mut host,
+            "views/locate",
+            json!({"revision":1,"uri":"custom.mini","position":position(text, byte + 1)}),
+        )?);
+    }
+    // The two that share a path are two elements with one key; the third is its own.
+    assert_ne!(located[0]["elementId"], located[1]["elementId"]);
+    assert_eq!(located[0]["key"], located[1]["key"]);
+    assert_ne!(located[0]["key"], located[2]["key"]);
     Ok(())
 }
 
