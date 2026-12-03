@@ -143,8 +143,15 @@ fn parse_and_validation_diagnostics_use_utf16_and_gate_publication() -> Result {
         host.dispatch(json!({"method":"intersect/inspect","params":{"id":old,"revision":3}}))
             .is_err()
     );
+    // The parser's own problems have a code; nobody reads the sentence.
+    let trailing = analyze(&mut host, "space S { } }", 4)?;
+    assert_eq!(trailing["diagnostics"][0]["phase"], "parse", "{trailing}");
     assert_eq!(
-        analyze(&mut host, "space S { box Recovered {} }", 4)?["clean"],
+        trailing["diagnostics"][0]["code"], "TrailingInput",
+        "{trailing}"
+    );
+    assert_eq!(
+        analyze(&mut host, "space S { box Recovered {} }", 5)?["clean"],
         true
     );
     Ok(())
@@ -162,6 +169,17 @@ fn linking_errors_are_diagnostics_and_do_not_leave_old_models() -> Result {
             .iter()
             .any(|d| d["phase"] == "link" && d["uri"] == "main.harness")
     );
+    // What did not resolve is in fields: the name as written, and how many
+    // elements it could mean.
+    let unresolved = result["diagnostics"]
+        .as_array()
+        .ok_or("Missing diagnostics")?
+        .iter()
+        .find(|d| d["phase"] == "link")
+        .ok_or("No link diagnostic")?;
+    assert_eq!(unresolved["code"], "Unresolved");
+    assert_eq!(unresolved["name"], "Missing");
+    assert_eq!(unresolved["candidates"], 0);
     assert!(
         host.dispatch(
             json!({"method":"intersect/inspect","params":{"id":node(&old,"Old")?["id"]}})

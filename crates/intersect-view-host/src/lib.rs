@@ -694,7 +694,7 @@ impl Host {
             let uri=d.resource.as_deref().or_else(||object.map(|o|o.resource()));
             let span=object.map(|o|o.span());let text=uri.and_then(|u|all_sources.get(u).or_else(||reference_sources.get(u))).map_or("",String::as_str);
             let range=positions::range(text,d.start.or_else(||span.map(|s|s.0)).unwrap_or(0),d.end.or_else(||span.map(|s|s.1)).unwrap_or(0));
-            json!({"uri":uri,"message":d.message,"code":d.code,"phase":d.phase,"severity":d.severity,"feature":d.feature,"rule":d.rule,"range":range})
+            json!({"uri":uri,"message":d.message,"code":d.code,"phase":d.phase,"severity":d.severity,"feature":d.feature,"rule":d.rule,"name":d.name,"candidates":d.candidates,"range":range})
         }).collect();
         let rejection = loaded
             .diagnostics
