@@ -1,5 +1,7 @@
 //! Handwritten language-neutral host: loading, graph views and isolated source edits.
 pub const SOURCE_IDENTITY: &str = env!("INTERSECT_VIEW_HOST_SOURCE_IDENTITY");
+pub mod catalog;
+pub use catalog::{Effect, Needs, Operation, Stability, merged, operations, to_json};
 mod editing;
 pub mod grid_query;
 mod grids;
@@ -409,8 +411,10 @@ impl Host {
     fn dispatch_inner(&mut self, request: Value) -> Result<Value, String> {
         let method = request["method"].as_str().ok_or("Request has no method")?;
         let params = &request["params"];
-        match method {
-            "initialize" => {
+        use catalog::Method;
+        match Method::named(method)? {
+            Method::HostOperations => to_json(&merged(&[operations()])),
+            Method::Initialize => {
                 let request: InitializeRequest = serde_json::from_value(params.clone())
                     .map_err(|e| format!("Protocol v2 initialization required: {e}"))?;
                 if request.protocol_version != 2 {
@@ -422,8 +426,8 @@ impl Host {
                     json!({"protocolVersion":2,"language":{"id":self.language.definition.id,"name":self.language.definition.name,"fileExtensions":self.language.definition.file_extensions,"namespace":self.language.definition.namespace,"fingerprint":fingerprint},"capabilities":{"positionEncoding":"utf-16","sceneVersion":intersect_views::VERSION,"presentationVersion":intersect_views::PRESENTATION_VERSION,"presentation":intersect_views::PRESENTATION_CAPABILITIES},"serverInfo":{"name":"Intersect view host","version":env!("CARGO_PKG_VERSION")}}),
                 )
             }
-            "views/preparePresentation" => self.prepare_presentation(params),
-            "workspace/analyze" => {
+            Method::ViewsPreparePresentation => self.prepare_presentation(params),
+            Method::WorkspaceAnalyze => {
                 self.invalidate();
                 self.sources.clear();
                 self.editable.clear();
@@ -431,52 +435,52 @@ impl Host {
                     .map_err(|e| format!("Invalid workspace request: {e}"))?;
                 self.analyze(request)
             }
-            "intersect/inspect" => {
+            Method::IntersectInspect => {
                 self.check_optional_revision(params)?;
                 self.inspect(params)
             }
-            "intersect/source" => {
+            Method::IntersectSource => {
                 self.check_optional_revision(params)?;
                 let uri = params["uri"].as_str().ok_or("Missing source URI")?;
                 Ok(
                     json!({"uri":uri,"text":self.source_text(uri).ok_or_else(||format!("No source text for {uri}"))?}),
                 )
             }
-            "views/locate" => {
+            Method::ViewsLocate => {
                 self.check_revision(params)?;
                 self.locate(params)
             }
-            "views/catalog" => {
+            Method::ViewsCatalog => {
                 self.check_revision(params)?;
                 self.views_catalog()
             }
-            "views/rendering" => self.views_rendering(params),
-            "views/scene" => {
+            Method::ViewsRendering => self.views_rendering(params),
+            Method::ViewsScene => {
                 self.check_revision(params)?;
                 self.views_scene(params)
             }
-            "views/targets" => {
+            Method::ViewsTargets => {
                 self.check_revision(params)?;
                 self.views_targets(params)
             }
-            "views/laneTargets" => self.lane_targets(params),
-            "views/labelTargets" => {
+            Method::ViewsLaneTargets => self.lane_targets(params),
+            Method::ViewsLabelTargets => {
                 self.check_revision(params)?;
                 self.label_targets(params)
             }
-            "views/gridTargets" => {
+            Method::ViewsGridTargets => {
                 self.check_revision(params)?;
                 self.grid_targets(params)
             }
-            "views/prepareCommand" => {
+            Method::ViewsPrepareCommand => {
                 let result = self.prepare_command(params);
                 match result {
                     Ok(value) => Ok(value),
                     Err(error) => serde_json::to_value(error).map_err(|e| e.to_string()),
                 }
             }
-            "views/commitCommand" => self.commit_command(params),
-            "views/abortCommand" => {
+            Method::ViewsCommitCommand => self.commit_command(params),
+            Method::ViewsAbortCommand => {
                 if self
                     .pending
                     .as_ref()
@@ -486,10 +490,10 @@ impl Host {
                 }
                 Ok(Value::Null)
             }
-            "views/ruleSets" => Ok(
+            Method::ViewsRuleSets => Ok(
                 json!({"ruleSets":self.language.cache().rules.iter().map(|r|json!({"id":r.id(),"label":r.label()})).collect::<Vec<_>>()}),
             ),
-            "views/notation" => {
+            Method::ViewsNotation => {
                 if let Some(notation) = self.presentation.as_ref().and_then(|p| p.notation.as_ref())
                 {
                     return serde_json::to_value(notation).map_err(|e| e.to_string());
@@ -501,13 +505,12 @@ impl Host {
                         .map_err(|e| format!("Invalid notation: {e}"))
                 }
             }
-            "shutdown" => {
+            Method::Shutdown => {
                 self.invalidate();
                 self.sources.clear();
                 self.editable.clear();
                 Ok(Value::Null)
             }
-            _ => Err(format!("Unsupported language method: {method}")),
         }
     }
     /// Revoke accepted model services and pending edits before an enclosing
