@@ -558,12 +558,20 @@ fn shared_operation_catalog_on_a_fresh_harness() -> Result {
     assert_eq!(sorted.len(), entries.len());
     assert!(sorted.windows(2).all(|pair| pair[0].name < pair[1].name));
     let mut host = host()?;
-    assert_eq!(
-        call(&mut host, "host/operations", json!({}))?,
-        to_json(&sorted)
-    );
+    let response = call(&mut host, "host/operations", json!({}))?;
+    assert_eq!(response, to_json(&sorted)?);
+    let descriptions = response["operations"]
+        .as_array()
+        .ok_or("Missing operations")?;
+    assert_eq!(descriptions.len(), entries.len());
     let mut rows = String::new();
-    for entry in sorted {
+    for (entry, description) in sorted.into_iter().zip(descriptions) {
+        assert_eq!(description["name"], entry.name);
+        let schema = entry
+            .params_schema
+            .map(serde_json::from_str::<Value>)
+            .transpose()?;
+        assert_eq!(description.get("paramsSchema"), Some(&json!(schema)));
         let reply = host.dispatch(json!({"method":entry.name,"params":{}}));
         assert_ne!(
             reply.err(),
@@ -575,13 +583,13 @@ fn shared_operation_catalog_on_a_fresh_harness() -> Result {
         use std::fmt::Write;
         writeln!(
             rows,
-            "| `{}` | {:?} | {:?} | {} |",
-            entry.name, entry.effect, entry.needs, entry.summary
+            "| `{}` | {:?} | {:?} | {:?} | {} |",
+            entry.name, entry.effect, entry.stability, entry.needs, entry.summary
         )?;
     }
     assert_eq!(
         include_str!("../../../docs/operations.md")
-            .split_once("| --- | --- | --- | --- |\n")
+            .split_once("| --- | --- | --- | --- | --- |\n")
             .ok_or("Missing table header")?
             .1,
         rows
@@ -595,7 +603,7 @@ fn later_catalog_layers_override_by_name_and_sort() {
     const BASE: Operation = Operation {
         name: "z",
         effect: Effect::Read,
-        stability: Stability::Stable,
+        stability: Stability::Preview,
         summary: "Base.",
         needs: Needs::Nothing,
         params_schema: None,
@@ -618,4 +626,31 @@ fn later_catalog_layers_override_by_name_and_sort() {
             .collect::<Vec<_>>(),
         [("a", "Base."), ("z", "Override.")]
     );
+}
+
+#[test]
+fn stable_operations_have_parameter_schemas() {
+    use intersect_view_host::catalog::{Stability, operations};
+    for entry in operations()
+        .iter()
+        .filter(|op| op.stability == Stability::Stable)
+    {
+        assert!(
+            entry.params_schema.is_some(),
+            "Missing schema for {}",
+            entry.name
+        );
+    }
+}
+
+#[test]
+fn invalid_schema_fails_catalog_response() {
+    use intersect_view_host::catalog::{Operation, operations, to_json};
+    for schema in ["{", "[]"] {
+        let invalid = Operation {
+            params_schema: Some(schema),
+            ..operations()[0]
+        };
+        assert!(to_json(&[&invalid]).is_err());
+    }
 }

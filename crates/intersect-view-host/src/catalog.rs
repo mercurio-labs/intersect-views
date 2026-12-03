@@ -34,8 +34,20 @@ pub struct Operation {
     pub stability: Stability,
     pub summary: &'static str,
     pub needs: Needs,
+    #[serde(serialize_with = "serialize_schema")]
     pub params_schema: Option<&'static str>,
     pub feature: Option<&'static str>,
+}
+
+fn serialize_schema<S: serde::Serializer>(
+    schema: &Option<&str>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let object = schema
+        .map(serde_json::from_str::<serde_json::Map<String, Value>>)
+        .transpose()
+        .map_err(serde::ser::Error::custom)?;
+    object.serialize(serializer)
 }
 
 const INTERSECT_INSPECT: &str = r#"{
@@ -198,7 +210,7 @@ const WORKSPACE_ANALYZE: &str = r#"{
 
 // Each entry supplies both the public description and a case for exhaustive dispatch.
 macro_rules! shared_requests {
-    ($( $case:ident, $name:literal, $effect:ident, $needs:ident, $summary:literal, $schema:expr; )*) => {
+    ($( $case:ident, $name:literal, $effect:ident, $stability:ident, $needs:ident, $summary:literal, $schema:expr; )*) => {
         pub(super) enum Method { $( $case, )* }
         impl Method {
             pub(super) fn named(name: &str) -> Result<Self, String> {
@@ -211,7 +223,7 @@ macro_rules! shared_requests {
 
         pub fn operations() -> &'static [Operation] {
             &[$( Operation {
-                name: $name, effect: Effect::$effect, stability: Stability::Stable,
+                name: $name, effect: Effect::$effect, stability: Stability::$stability,
                 summary: $summary, needs: Needs::$needs, params_schema: $schema, feature: None,
             }, )*]
         }
@@ -219,45 +231,45 @@ macro_rules! shared_requests {
 }
 
 shared_requests! {
-    HostOperations, "host/operations", Read, Nothing,
+    HostOperations, "host/operations", Read, Preview, Nothing,
         "Lists the requests the host answers and describes their parameters and prerequisites.", None;
-    Initialize, "initialize", Change, Language,
+    Initialize, "initialize", Change, Preview, Language,
         "Starts a protocol session and returns the language identity and host capabilities.", None;
-    IntersectInspect, "intersect/inspect", Read, Analysis,
+    IntersectInspect, "intersect/inspect", Read, Stable, Analysis,
         "Returns an element’s class, stored values and source range.", Some(INTERSECT_INSPECT);
-    IntersectSource, "intersect/source", Read, Analysis,
+    IntersectSource, "intersect/source", Read, Stable, Analysis,
         "Returns the text of the requested source URI.", Some(INTERSECT_SOURCE);
-    Shutdown, "shutdown", Change, Nothing,
+    Shutdown, "shutdown", Change, Preview, Nothing,
         "Clears the workspace and pending edits and returns a null acknowledgement.", None;
-    ViewsAbortCommand, "views/abortCommand", Change, Nothing,
+    ViewsAbortCommand, "views/abortCommand", Change, Preview, Nothing,
         "Discards the pending edit if its token matches and acknowledges the request.", None;
-    ViewsCatalog, "views/catalog", Read, Analysis,
+    ViewsCatalog, "views/catalog", Read, Stable, Analysis,
         "Lists the views available at the requested workspace revision.", Some(VIEWS_CATALOG);
-    ViewsCommitCommand, "views/commitCommand", Change, Analysis,
+    ViewsCommitCommand, "views/commitCommand", Change, Preview, Analysis,
         "Publishes the prepared edit after checking the buffer receipt and returns the new analysis.", None;
-    ViewsGridTargets, "views/gridTargets", Read, Analysis,
+    ViewsGridTargets, "views/gridTargets", Read, Preview, Analysis,
         "Reports whether the selected grid tool can act on a cell or member.", None;
-    ViewsLabelTargets, "views/labelTargets", Read, Analysis,
+    ViewsLabelTargets, "views/labelTargets", Read, Preview, Analysis,
         "Reports whether the selected label part can be edited.", None;
-    ViewsLaneTargets, "views/laneTargets", Read, Analysis,
+    ViewsLaneTargets, "views/laneTargets", Read, Preview, Analysis,
         "Reports whether a step can be placed at the requested lane position.", None;
-    ViewsLocate, "views/locate", Read, Analysis,
+    ViewsLocate, "views/locate", Read, Preview, Analysis,
         "Finds the model element at a source position.", None;
-    ViewsNotation, "views/notation", Read, Language,
+    ViewsNotation, "views/notation", Read, Preview, Language,
         "Returns the active notation or null when none is defined.", None;
-    ViewsPrepareCommand, "views/prepareCommand", Change, Analysis,
+    ViewsPrepareCommand, "views/prepareCommand", Change, Preview, Analysis,
         "Returns a checked edit proposal and token or a command error.", None;
-    ViewsPreparePresentation, "views/preparePresentation", Change, Language,
+    ViewsPreparePresentation, "views/preparePresentation", Change, Preview, Language,
         "Installs a presentation on a freshly initialized host and returns its context and rule sets.", None;
-    ViewsRendering, "views/rendering", Read, Analysis,
+    ViewsRendering, "views/rendering", Read, Preview, Analysis,
         "Returns the rendering selection for a view at the requested revision.", None;
-    ViewsRuleSets, "views/ruleSets", Read, Language,
+    ViewsRuleSets, "views/ruleSets", Read, Preview, Language,
         "Lists the identifiers and labels of the language’s rule sets.", None;
-    ViewsScene, "views/scene", Read, Analysis,
+    ViewsScene, "views/scene", Read, Stable, Analysis,
         "Returns the scene for a view with the requested scope and palette.", Some(VIEWS_SCENE);
-    ViewsTargets, "views/targets", Read, Analysis,
+    ViewsTargets, "views/targets", Read, Preview, Analysis,
         "Lists the eligible target symbols for a tool in a view.", None;
-    WorkspaceAnalyze, "workspace/analyze", Change, Language,
+    WorkspaceAnalyze, "workspace/analyze", Change, Stable, Language,
         "Analyzes the supplied buffers and returns diagnostics and project nodes for their revision.", Some(WORKSPACE_ANALYZE);
 }
 
@@ -272,6 +284,8 @@ pub fn merged(layers: &[&'static [Operation]]) -> Vec<&'static Operation> {
     by_name.into_values().collect()
 }
 
-pub fn to_json(operations: &[&Operation]) -> Value {
-    json!(operations)
+pub fn to_json(operations: &[&Operation]) -> Result<Value, String> {
+    let entries = serde_json::to_value(operations)
+        .map_err(|error| format!("Invalid operation schema: {error}"))?;
+    Ok(json!({"operations": entries}))
 }

@@ -413,7 +413,7 @@ impl Host {
         let params = &request["params"];
         use catalog::Method;
         match Method::named(method)? {
-            Method::HostOperations => Ok(to_json(&merged(&[operations()]))),
+            Method::HostOperations => to_json(&merged(&[operations()])),
             Method::Initialize => {
                 let request: InitializeRequest = serde_json::from_value(params.clone())
                     .map_err(|e| format!("Protocol v2 initialization required: {e}"))?;
