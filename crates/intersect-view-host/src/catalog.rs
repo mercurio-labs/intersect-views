@@ -208,7 +208,8 @@ const WORKSPACE_ANALYZE: &str = r#"{
   "additionalProperties": false
 }"#;
 
-const WORKSPACE_FILES: &str = r#"{
+/// The parameters of `workspace/files`, for a language host that answers it with its own rules.
+pub const WORKSPACE_FILES: &str = r#"{
   "type": "object",
   "properties": {
     "entries": {
