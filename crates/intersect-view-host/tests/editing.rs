@@ -597,3 +597,44 @@ fn region_commands_and_focused_label_authorization() -> Result {
     );
     Ok(())
 }
+
+/// While the text has an error the diagram is still drawn, from the last
+/// clean reading, and cannot be edited until the text is clean again.
+#[test]
+fn a_diagram_of_the_last_clean_reading_is_drawn_and_not_edited() -> Result {
+    let mut f = Fixture::new(Box::new(HarnessCommands), false)?;
+    let drawn = f.scene["scene"]["nodes"].clone();
+    let mut sources = f.sources.clone();
+    let text = sources[0]["text"].as_str().ok_or("No model text")?;
+    sources[0]["text"] = json!(text.replace("box Beta : Shared", "box Beta : Missing"));
+    let analysis = call(
+        &mut f.host,
+        "workspace/analyze",
+        json!({"revision":2,"continues":true,"sources":sources}),
+    )?;
+    assert_eq!(analysis["clean"], false);
+    assert_eq!(
+        analysis["lastClean"],
+        json!({"revision":1,"changed":["structure.harness"]})
+    );
+    f.refresh(2)?;
+    assert_eq!(f.scene["scene"]["nodes"], drawn);
+    // The scene says so of each tool: one that changes the model is off.
+    let tool = |id: &str| {
+        f.scene["capabilities"]
+            .as_array()
+            .and_then(|all| all.iter().find(|c| c["toolId"] == id))
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert_eq!(tool("box")["enabled"], false);
+    assert!(
+        tool("box")["reason"]
+            .as_str()
+            .is_some_and(|r| r.starts_with("The text has a problem"))
+    );
+    assert_eq!(tool("select")["enabled"], true);
+    let refused = f.prepare(2, "box", json!({"name":"CreatedBox"}))?;
+    assert_eq!(refused["code"], "model.stale");
+    Ok(())
+}

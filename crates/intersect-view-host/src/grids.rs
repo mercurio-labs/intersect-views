@@ -382,15 +382,7 @@ impl Host {
             .map(|t| {
                 let enabled = t.gesture == "select"
                     || grid_command(rules, t).is_some_and(|id| self.commands.supports(id));
-                ToolCapability {
-                    tool_id: t.id.clone(),
-                    enabled,
-                    reason: if enabled {
-                        String::new()
-                    } else {
-                        "No supported grid rule command".into()
-                    },
-                }
+                self.capability(t, enabled, "No supported grid rule command")
             })
             .collect();
         let response = SceneResponse {

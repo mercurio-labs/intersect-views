@@ -9,7 +9,7 @@ use intersect_model::{
 };
 use intersect_view_engine::{ElementId, EngineError, EngineLimits, ViewFunctions, ViewModel};
 use intersect_views::{
-    Binding, Owner, Palette, SceneResponse, Scope, ToolCapability, View, ViewCatalog, ViewDocument,
+    Binding, Owner, Palette, SceneResponse, Scope, View, ViewCatalog, ViewDocument,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -752,15 +752,7 @@ impl Host {
                     })
                     || intersect_view_engine::legality::command_for(rules, t)
                         .is_some_and(|id| self.commands.supports(&id));
-                ToolCapability {
-                    tool_id: t.id.clone(),
-                    enabled,
-                    reason: if enabled {
-                        String::new()
-                    } else {
-                        "Tool has no supported rule command".into()
-                    },
-                }
+                self.capability(t, enabled, "Tool has no supported rule command")
             })
             .collect();
         let response = SceneResponse {

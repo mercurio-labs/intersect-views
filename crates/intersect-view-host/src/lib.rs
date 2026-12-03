@@ -174,6 +174,19 @@ pub struct Host {
     pending: Option<editing::Pending>,
     project_epoch: Rc<()>,
     next_transaction: u64,
+    /// The revision `current` was read at.
+    clean_revision: u64,
+    /// Set while the text has an error and `current` is an earlier clean
+    /// reading: the model, `sources`, `editable` and `navigation` are that
+    /// reading's, and this holds the text as it is now.
+    latest: Option<Latest>,
+}
+/// The text of a reading that was not clean, kept beside the earlier clean
+/// reading the host still answers from.
+struct Latest {
+    sources: BTreeMap<String, String>,
+    /// The sources whose text is not what the clean reading read.
+    changed: BTreeSet<String>,
 }
 /// An isolated analysis result ready for publication by the host that made it.
 /// A new project analysis or committed edit makes the result stale.
@@ -189,6 +202,10 @@ struct ProjectRequest {
     revision: u64,
     #[serde(default)]
     project_nodes_only: bool,
+    /// This analysis is an edit of the project the host last read. Only then
+    /// is that project's last clean reading kept when this one has an error.
+    #[serde(default)]
+    continues: bool,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -280,6 +297,8 @@ impl Host {
             pending: None,
             project_epoch: Rc::new(()),
             next_transaction: 0,
+            clean_revision: 0,
+            latest: None,
         })
     }
     /// Bind views to a language-owned checked definition and project loader.
@@ -329,6 +348,8 @@ impl Host {
             pending: None,
             project_epoch: Rc::new(()),
             next_transaction: 0,
+            clean_revision: 0,
+            latest: None,
         })
     }
     /// This host's compiled view functions, for a host cache to keep.
@@ -432,12 +453,22 @@ impl Host {
             Method::ViewsPreparePresentation => self.prepare_presentation(params),
             Method::WorkspaceFiles => project_files::answer(&self.file_rules(), params),
             Method::WorkspaceAnalyze => {
-                self.invalidate();
-                self.sources.clear();
-                self.editable.clear();
-                let request: ProjectRequest = serde_json::from_value(params.clone())
-                    .map_err(|e| format!("Invalid workspace request: {e}"))?;
-                self.analyze(request)
+                let request = serde_json::from_value::<ProjectRequest>(params.clone())
+                    .map_err(|e| format!("Invalid workspace request: {e}"));
+                // An edit of the project last read may fall back on its last
+                // clean reading. Anything else starts from nothing, and so
+                // does a request the host cannot analyse at all.
+                let keep = request
+                    .as_ref()
+                    .is_ok_and(|request| request.continues && self.current.is_some());
+                if !keep {
+                    self.forget();
+                }
+                let analysis = request.and_then(|request| self.analyze(request, keep));
+                if analysis.is_err() {
+                    self.forget();
+                }
+                analysis
             }
             Method::IntersectInspect => {
                 self.check_optional_revision(params)?;
@@ -446,9 +477,14 @@ impl Host {
             Method::IntersectSource => {
                 self.check_optional_revision(params)?;
                 let uri = params["uri"].as_str().ok_or("Missing source URI")?;
-                Ok(
-                    json!({"uri":uri,"text":self.source_text(uri).ok_or_else(||format!("No source text for {uri}"))?}),
-                )
+                // The text as it is now, also while the model is an earlier one.
+                let text = self
+                    .latest
+                    .as_ref()
+                    .and_then(|latest| latest.sources.get(uri))
+                    .or_else(|| self.source_text(uri))
+                    .ok_or_else(|| format!("No source text for {uri}"))?;
+                Ok(json!({"uri":uri,"text":text}))
             }
             Method::ViewsLocate => {
                 self.check_revision(params)?;
@@ -510,9 +546,7 @@ impl Host {
                 }
             }
             Method::Shutdown => {
-                self.invalidate();
-                self.sources.clear();
-                self.editable.clear();
+                self.forget();
                 Ok(Value::Null)
             }
         }
@@ -523,8 +557,27 @@ impl Host {
         self.project_epoch = Rc::new(());
         self.pending = None;
         self.current = None;
+        self.latest = None;
         self.navigation.clear();
         self.reference_sources.clear();
+    }
+    /// Drop the model and every buffer.
+    fn forget(&mut self) {
+        self.invalidate();
+        self.sources.clear();
+        self.editable.clear();
+    }
+    /// Whether the text of `uri` is no longer what the model was read from,
+    /// so a position in it means nothing to the model.
+    pub fn edited_since_clean(&self, uri: &str) -> bool {
+        self.latest
+            .as_ref()
+            .is_some_and(|latest| latest.changed.contains(uri))
+    }
+    /// The revision of the earlier clean reading the host answers from, while
+    /// the text has an error.
+    pub fn answers_from_earlier(&self) -> Option<u64> {
+        self.latest.as_ref().map(|_| self.clean_revision)
     }
     fn check_revision(&self, params: &Value) -> Result<(), String> {
         if params["revision"].as_u64() != Some(self.revision) {
@@ -550,13 +603,45 @@ impl Host {
         }
         Ok(snapshot)
     }
-    fn analyze(&mut self, request: ProjectRequest) -> Result<Value, String> {
+    fn analyze(&mut self, request: ProjectRequest, keep: bool) -> Result<Value, String> {
         if request.revision > MAX_WIRE_INTEGER {
             return Err("Revision exceeds the portable JSON integer range".into());
         }
         self.revision = request.revision;
+        self.pending = None;
         let candidate = self.candidate(request)?;
+        if keep && candidate.snapshot.is_none() {
+            return Ok(self.publish_text(candidate));
+        }
         Ok(self.publish(candidate))
+    }
+    /// Publish a reading that is not clean beside the clean one before it:
+    /// the diagnostics and the text are this reading's, the model and the
+    /// nodes stay the earlier one's, and `lastClean` says so.
+    fn publish_text(&mut self, candidate: editing::Candidate) -> Value {
+        self.project_epoch = Rc::new(());
+        self.pending = None;
+        self.revision = candidate.revision;
+        let changed: BTreeSet<String> = candidate
+            .sources
+            .keys()
+            .chain(self.sources.keys())
+            .filter(|uri| candidate.sources.get(*uri) != self.sources.get(*uri))
+            .cloned()
+            .collect();
+        let mut analysis = candidate.analysis;
+        if let Some(snapshot) = &self.current {
+            analysis["nodes"] = Value::Array(self.model_nodes(
+                snapshot.model(),
+                self.project_nodes_only.then_some(&self.editable),
+            ));
+        }
+        analysis["lastClean"] = json!({"revision": self.clean_revision, "changed": changed});
+        self.latest = Some(Latest {
+            sources: candidate.sources,
+            changed,
+        });
+        analysis
     }
     /// Analyze the supplied buffers with the current loader without changing
     /// the accepted model, sources, or edit state.
@@ -570,6 +655,7 @@ impl Host {
             revision,
             sources,
             project_nodes_only,
+            continues: false,
         })?;
         Ok(PreparedProject {
             base: self.project_epoch.clone(),
@@ -601,6 +687,8 @@ impl Host {
     fn publish(&mut self, candidate: editing::Candidate) -> Value {
         self.project_epoch = Rc::new(());
         self.revision = candidate.revision;
+        self.clean_revision = candidate.revision;
+        self.latest = None;
         self.current = candidate.snapshot;
         self.sources = candidate.sources;
         self.reference_sources = candidate.reference_sources;
@@ -752,7 +840,7 @@ impl Host {
                 function_results: std::cell::RefCell::new(BTreeMap::new()),
             });
         }
-        let analysis = json!({"revision":request.revision,"nodes":nodes,"diagnostics":diagnostics,"hasModel":has_model,"clean":clean,"resolved":loaded.resolved,"references":loaded.references,"project":metadata.project,"dependencyUris":metadata.dependency_uris,"dependencies":metadata.dependencies,"notes":metadata.notes});
+        let analysis = json!({"revision":request.revision,"nodes":nodes,"diagnostics":diagnostics,"hasModel":has_model,"clean":clean,"resolved":loaded.resolved,"references":loaded.references,"project":metadata.project,"dependencyUris":metadata.dependency_uris,"dependencies":metadata.dependencies,"notes":metadata.notes,"lastClean":null});
         Ok(editing::Candidate {
             revision: request.revision,
             snapshot,
@@ -855,6 +943,9 @@ impl Host {
         let snapshot = self.snapshot()?;
         let model = snapshot.model();
         let uri = params["uri"].as_str().ok_or("Missing source URI")?;
+        if self.edited_since_clean(uri) {
+            return Ok(Value::Null);
+        }
         let source = self.source_text(uri).ok_or("Unknown source")?;
         let position: Position = serde_json::from_value(params["position"].clone())
             .map_err(|e| format!("Invalid position: {e}"))?;

@@ -12,6 +12,34 @@ their referenced SourceModelFunctions. Analyze accepts source buffers, loads and
 checks a candidate, then publishes a clean frozen model plus one initialized
 FrozenStore. Project documents are retained without being parsed as model text.
 
+## A reading with an error
+
+A reading that is not clean publishes no model. What the host answers from
+then depends on what the analysis says about itself:
+
+- **An analysis that says it is an edit keeps the model.** `workspace/analyze`
+  takes `continues`: true when this analysis is an edit of the project the
+  host last read. If the host holds a clean model then, the model stays. The
+  answer's diagnostics are the new reading's; its `nodes` are the kept
+  model's; `lastClean` gives that model's `revision` and the sources `changed`
+  since.
+- **Every read goes on, at the current revision,** from the kept model and
+  the text it was read from: inspection, the catalog, scenes, targets.
+- **A position in a changed source has no answer.** `views/locate` returns
+  null there, because the offsets belong to text the model never read.
+  `intersect/source` returns the text as it is now.
+- **A diagram is drawn and not edited.** A scene's `capabilities` turn off
+  every tool that changes the model and give the reason, and
+  `views/prepareCommand` is refused with `model.stale`, until a reading is
+  clean again.
+- **Anything else starts from nothing:** an analysis without `continues` and
+  one the host cannot carry out at all. A client that opens another project,
+  or reuses the host for an unrelated text, leaves `continues` out and never
+  sees an earlier model. The host cannot tell one project from another, so
+  saying which this is belongs to the client.
+
+`lastClean` is null whenever the answer's model is its own reading's.
+
 The engine sees only opaque ElementIds, ViewModel, ViewFunctions and contracts.
 It computes roots from ordered scope, renders nodes in preorder with enclosing
 element-key contexts, then resolves edges through a context/element endpoint
