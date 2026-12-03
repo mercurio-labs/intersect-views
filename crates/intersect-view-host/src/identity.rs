@@ -93,26 +93,38 @@ pub fn key<'a>(
     }
 }
 
+/// The persistent keys of a project's named declarations. A path that two
+/// declarations share names neither of them: it is `shared` and binds nothing,
+/// so saved geometry never lands on an arbitrary one of them.
+#[derive(Default)]
+pub(crate) struct Keys {
+    pub bound: BTreeMap<String, String>,
+    pub shared: BTreeSet<String>,
+}
 pub(crate) fn catalog(
     model: ProjectModel<'_>,
     features: &[String],
     editable: &BTreeSet<String>,
-) -> Result<BTreeMap<String, String>, String> {
-    let mut result = BTreeMap::new();
+) -> Result<Keys, String> {
+    let mut keys = Keys::default();
     for object in model
         .objects()
         .filter(|o| name(*o, features).is_some() && editable.contains(o.resource()))
     {
-        if result
-            .insert(key(object, features, &[])?, object.identity().to_owned())
+        let key = key(object, features, &[])?;
+        if keys.shared.contains(&key) {
+            continue;
+        }
+        if keys
+            .bound
+            .insert(key.clone(), object.identity().to_owned())
             .is_some()
         {
-            return Err(
-                "Ambiguous declaration paths cannot be bound to persistent diagrams".into(),
-            );
+            keys.bound.remove(&key);
+            keys.shared.insert(key);
         }
     }
-    Ok(result)
+    Ok(keys)
 }
 pub(crate) fn binding(
     object: ProjectObject<'_>,
@@ -204,8 +216,8 @@ mod tests {
         let editable = BTreeSet::from(["file:///identity.model".into()]);
         let first = fixture(0, true)?;
         let moved = fixture(100, true)?;
-        let a = catalog(ProjectModel::Frozen(&first), &names, &editable)?;
-        let b = catalog(ProjectModel::Frozen(&moved), &names, &editable)?;
+        let a = catalog(ProjectModel::Frozen(&first), &names, &editable)?.bound;
+        let b = catalog(ProjectModel::Frozen(&moved), &names, &editable)?.bound;
         assert_eq!(a.len(), 3);
         assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>());
         assert_ne!(
@@ -216,16 +228,16 @@ mod tests {
     }
 
     #[test]
-    fn genuinely_duplicate_authored_paths_still_refuse_publication() -> Result<(), String> {
+    fn a_path_two_declarations_share_binds_neither_and_leaves_the_rest_bound() -> Result<(), String>
+    {
         let model = fixture(0, false)?;
-        let error = catalog(
+        let keys = catalog(
             ProjectModel::Frozen(&model),
             &["name".into()],
             &BTreeSet::from(["file:///identity.model".into()]),
-        )
-        .err()
-        .ok_or("Ambiguous authored names were accepted")?;
-        assert!(error.contains("Ambiguous declaration paths"));
+        )?;
+        assert_eq!(keys.bound.values().collect::<Vec<_>>(), ["root:0"]);
+        assert_eq!(keys.shared.len(), 1);
         Ok(())
     }
 }
