@@ -654,3 +654,81 @@ fn invalid_schema_fails_catalog_response() {
         assert!(to_json(&[&invalid]).is_err());
     }
 }
+
+#[test]
+fn a_listed_folder_becomes_a_project_in_one_place() -> Result {
+    let mut host = host()?;
+    let answer = call(
+        &mut host,
+        "workspace/files",
+        json!({"entries":[
+            {"path":"power systems/Manager#1.HARNESS","bytes":12},
+            {"path":"main.harness"},
+            {"path":".views.json"},
+            {"path":"nested/.views.json"},
+            {"path":"themes/dark.palette.json"},
+            {"path":"node_modules/pkg/main.harness"},
+            {"path":"notes.txt"},
+        ]}),
+    )?;
+    let files: Vec<_> = answer["files"]
+        .as_array()
+        .ok_or("Missing files")?
+        .iter()
+        .map(|file| {
+            (
+                file["path"].as_str().unwrap_or(""),
+                file["kind"].as_str().unwrap_or(""),
+                file["uri"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        files,
+        [
+            (".views.json", "viewState", "file:///workspace/.views.json"),
+            ("main.harness", "source", "file:///workspace/main.harness"),
+            (
+                "power systems/Manager#1.HARNESS",
+                "source",
+                "file:///workspace/power%20systems/Manager%231.HARNESS"
+            ),
+            (
+                "themes/dark.palette.json",
+                "palette",
+                "file:///workspace/themes/dark.palette.json"
+            ),
+        ]
+    );
+    assert_eq!(answer["limits"]["sources"], 256);
+    assert!(
+        answer["ignoredFolders"]
+            .as_array()
+            .is_some_and(|folders| folders.contains(&json!("node_modules")))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_listing_over_a_limit_or_with_a_bad_path_is_refused_whole() -> Result {
+    let mut host = host()?;
+    let mut files = |entries: Value| call(&mut host, "workspace/files", json!({"entries":entries}));
+    let many: Vec<_> = (0..257)
+        .map(|index| json!({"path":format!("m{index}.harness")}))
+        .collect();
+    assert!(files(json!(many)).is_err());
+    assert!(files(json!([{"path":"a.harness","bytes":8 * 1024 * 1024 + 1}])).is_err());
+    assert!(files(json!([{"path":".views.json","bytes":8 * 1024 * 1024 + 1}])).is_err());
+    for path in [
+        "../a.harness",
+        "/a.harness",
+        "a\\b.harness",
+        "a//b.harness",
+        "",
+    ] {
+        assert!(files(json!([{"path":path}])).is_err(), "{path}");
+    }
+    assert!(files(json!([{"path":"a.harness"},{"path":"a.harness"}])).is_err());
+    assert!(files(json!([{"path":"a.harness","size":1}])).is_err());
+    Ok(())
+}

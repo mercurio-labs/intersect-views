@@ -208,6 +208,39 @@ const WORKSPACE_ANALYZE: &str = r#"{
   "additionalProperties": false
 }"#;
 
+/// The parameters of `workspace/files`, for a language host that answers it with its own rules.
+pub const WORKSPACE_FILES: &str = r#"{
+  "type": "object",
+  "properties": {
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "entries"
+  ],
+  "additionalProperties": false
+}"#;
+
 // Each entry supplies both the public description and a case for exhaustive dispatch.
 macro_rules! shared_requests {
     ($( $case:ident, $name:literal, $effect:ident, $stability:ident, $needs:ident, $summary:literal, $schema:expr; )*) => {
@@ -271,6 +304,8 @@ shared_requests! {
         "Lists the eligible target symbols for a tool in a view.", None;
     WorkspaceAnalyze, "workspace/analyze", Change, Stable, Language,
         "Analyzes the supplied buffers and returns diagnostics and project nodes for their revision.", Some(WORKSPACE_ANALYZE);
+    WorkspaceFiles, "workspace/files", Read, Stable, Language,
+        "Decides which files of a listed folder belong to the project, what kind each is and the name the host knows it by.", Some(WORKSPACE_FILES);
 }
 
 /// Later layers override earlier entries of the same name.
