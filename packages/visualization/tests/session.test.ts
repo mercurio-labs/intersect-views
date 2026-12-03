@@ -173,6 +173,23 @@ for (const mode of ["stale", "hash", "fail", "typing"])
     assert.equal(f.state.undo, mode === "fail" ? 1 : 0);
     assert.equal(f.state.text, mode === "typing" ? "beta typed" : "alpha");
   });
+test("a reading with an error is drawn from the last clean one, or not at all", async () => {
+  const f = await fixture();
+  // The host kept the earlier model: the diagram is drawn and read.
+  f.session.setAnalysis({
+    revision: 1,
+    clean: false,
+    lastClean: { revision: 0, changed: ["a.harness"] },
+  });
+  await f.session.refresh();
+  assert.equal(f.state.sceneCount, 1);
+  await f.session.cursor("a.harness", 0, 0);
+  assert.equal(f.state.highlight, "located");
+  // The host kept nothing: there is no model to draw.
+  f.session.setAnalysis({ revision: 1, clean: false, lastClean: null });
+  await f.session.refresh();
+  assert.equal(f.state.sceneCount, 1);
+});
 test("a late catalog response cannot publish after invalidation", async () => {
   let resolve!: (value: any) => void,
     published = 0;

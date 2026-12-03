@@ -120,15 +120,7 @@ impl Host {
                             && t.gesture == "action"
                             && self.commands.supports(&e.command)
                     });
-                ToolCapability {
-                    tool_id: t.id.clone(),
-                    enabled,
-                    reason: if enabled {
-                        String::new()
-                    } else {
-                        "Tool has no supported lane command".into()
-                    },
-                }
+                self.capability(t, enabled, "Tool has no supported lane command")
             })
             .collect();
         let response = SceneResponse {

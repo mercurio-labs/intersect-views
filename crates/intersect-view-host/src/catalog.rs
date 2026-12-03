@@ -197,6 +197,10 @@ const WORKSPACE_ANALYZE: &str = r#"{
       "type": "boolean",
       "default": false
     },
+    "continues": {
+      "type": "boolean",
+      "default": false
+    },
     "presentationFingerprint": {
       "type": "string"
     }

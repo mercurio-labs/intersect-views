@@ -188,6 +188,126 @@ fn linking_errors_are_diagnostics_and_do_not_leave_old_models() -> Result {
     );
     Ok(())
 }
+/// Two sources analysed as an edit of the project the host last read.
+fn edit(host: &mut Host, main: &str, other: &str, revision: u64) -> Result<Value> {
+    call(
+        host,
+        "workspace/analyze",
+        json!({"revision":revision,"continues":true,"sources":[
+            {"uri":"main.harness","text":main},{"uri":"other.harness","text":other}]}),
+    )
+}
+
+#[test]
+fn an_edit_with_an_error_is_answered_from_the_last_clean_reading() -> Result {
+    let mut host = host()?;
+    let (main, other) = ("space S { box Old {} }", "space T { box Kept {} }");
+    let clean = call(
+        &mut host,
+        "workspace/analyze",
+        json!({"revision":1,"sources":[
+            {"uri":"main.harness","text":main},{"uri":"other.harness","text":other}]}),
+    )?;
+    assert_eq!(clean["lastClean"], Value::Null);
+    let broken = "space S { box Renamed -> Missing {} }";
+    let result = edit(&mut host, broken, other, 2)?;
+    assert_eq!(result["clean"], false);
+    assert!(
+        result["diagnostics"]
+            .as_array()
+            .is_some_and(|all| all.iter().any(|d| d["name"] == "Missing"))
+    );
+    // The diagnostics are this reading's; the elements are the clean one's.
+    assert_eq!(
+        result["lastClean"],
+        json!({"revision":1,"changed":["main.harness"]})
+    );
+    assert_eq!(node(&result, "Old")?["id"], node(&clean, "Old")?["id"]);
+    assert!(node(&result, "Renamed").is_err());
+    // Reads go on, at the current revision.
+    let inspected = call(
+        &mut host,
+        "intersect/inspect",
+        json!({"revision":2,"id":node(&clean,"Kept")?["id"]}),
+    )?;
+    assert_eq!(inspected["values"]["name"], "Kept");
+    let at = |text: &str, word: &str| position(text, text.find(word).unwrap_or(0));
+    let located = call(
+        &mut host,
+        "views/locate",
+        json!({"revision":2,"uri":"other.harness","position":at(other,"Kept")}),
+    )?;
+    assert_eq!(located["elementId"], node(&clean, "Kept")?["id"]);
+    // A position in the edited source means nothing to the earlier model.
+    assert_eq!(
+        call(
+            &mut host,
+            "views/locate",
+            json!({"revision":2,"uri":"main.harness","position":at(broken,"Renamed")}),
+        )?,
+        Value::Null
+    );
+    // The text is the text as it is now.
+    assert_eq!(
+        call(&mut host, "intersect/source", json!({"uri":"main.harness"}))?["text"],
+        broken
+    );
+    // A second error keeps the same clean reading; what changed is counted from it.
+    let result = edit(&mut host, broken, "space T { box Kept -> Gone {} }", 3)?;
+    assert_eq!(
+        result["lastClean"],
+        json!({"revision":1,"changed":["main.harness","other.harness"]})
+    );
+    // A clean reading replaces it.
+    let fixed = edit(&mut host, "space S { box Renamed {} }", other, 4)?;
+    assert_eq!(fixed["clean"], true);
+    assert_eq!(fixed["lastClean"], Value::Null);
+    assert!(node(&fixed, "Old").is_err());
+    node(&fixed, "Renamed")?;
+    Ok(())
+}
+
+#[test]
+fn only_an_analysis_that_says_it_is_an_edit_keeps_the_model() -> Result {
+    let mut host = host()?;
+    let (main, other) = ("space S { box Old {} }", "space T { box Kept {} }");
+    let broken = "space S { box A -> Missing {} }";
+    // The first reading has nothing before it to keep, whatever it says.
+    let clean = edit(&mut host, main, other, 5)?;
+    assert_eq!(clean["clean"], true);
+    assert_eq!(clean["lastClean"], Value::Null);
+    // An analysis that does not say it is an edit may be another project.
+    let result = call(
+        &mut host,
+        "workspace/analyze",
+        json!({"revision":6,"sources":[
+            {"uri":"main.harness","text":broken},{"uri":"other.harness","text":other}]}),
+    )?;
+    assert_eq!(result["lastClean"], Value::Null);
+    assert_eq!(result["nodes"], json!([]));
+    assert!(
+        host.dispatch(
+            json!({"method":"intersect/inspect","params":{"id":node(&clean,"Kept")?["id"]}})
+        )
+        .is_err()
+    );
+    // A request the host cannot read at all leaves nothing either.
+    edit(&mut host, main, other, 8)?;
+    assert!(
+        host.dispatch(
+            json!({"method":"workspace/analyze","params":{"revision":9,"continues":true}})
+        )
+        .is_err()
+    );
+    assert!(
+        host.dispatch(
+            json!({"method":"intersect/inspect","params":{"id":node(&clean,"Kept")?["id"]}})
+        )
+        .is_err()
+    );
+    Ok(())
+}
+
 #[test]
 fn stale_requests_bad_positions_and_unsupported_methods_fail() -> Result {
     let mut host = host()?;

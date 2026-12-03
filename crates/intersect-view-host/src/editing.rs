@@ -2,7 +2,9 @@
 use crate::{
     CommandContext, CommandError, Host, ProjectRequest, Snapshot, Source, identity, positions,
 };
-use intersect_views::{MAX_WIRE_INTEGER, PrepareCommand, PreparedEdit, Range, SourcePatch};
+use intersect_views::{
+    MAX_WIRE_INTEGER, PrepareCommand, PreparedEdit, Range, SourcePatch, Tool, ToolCapability,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,6 +24,8 @@ pub(crate) struct Pending {
     pub base_revision: u64,
     pub candidate: Candidate,
 }
+/// Why a diagram of an earlier reading is not edited.
+const STALE: &str = "The text has a problem, so the diagram shows the model as it last read cleanly. Fix the problem before changing the diagram.";
 fn error(message: impl Into<String>) -> CommandError {
     CommandError::new("edit.rejected", message)
 }
@@ -155,8 +159,34 @@ impl Host {
         }
         Ok(false)
     }
+    /// What a scene says of one tool: whether this language can carry it out
+    /// and, while the model is an earlier reading's, that a tool which
+    /// changes the model waits for a clean one.
+    pub(super) fn capability(
+        &self,
+        tool: &Tool,
+        supported: bool,
+        unsupported: &str,
+    ) -> ToolCapability {
+        let edits = tool.gesture != "select" && !tool.command.starts_with("presentation.");
+        let reason = if !supported {
+            unsupported
+        } else if edits && self.latest.is_some() {
+            STALE
+        } else {
+            ""
+        };
+        ToolCapability {
+            tool_id: tool.id.clone(),
+            enabled: reason.is_empty(),
+            reason: reason.into(),
+        }
+    }
     pub(super) fn prepare_command(&mut self, params: &Value) -> Result<Value, CommandError> {
         self.check_revision(params).map_err(error)?;
+        if self.latest.is_some() {
+            return Err(CommandError::new("model.stale", STALE));
+        }
         let snapshot = self.snapshot().map_err(error)?;
         if self.pending.is_some() {
             return Err(CommandError::new(
@@ -412,6 +442,7 @@ impl Host {
                     })
                     .collect(),
                 project_nodes_only: self.project_nodes_only,
+                continues: false,
             })
             .map_err(error)?;
         if let Some(rejection) = candidate.rejection.take() {

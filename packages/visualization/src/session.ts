@@ -27,6 +27,12 @@ export interface HostClient {
 export interface Analysis {
   revision: number;
   clean: boolean;
+  /**
+   * Set when the reading has an error and the host answers from an earlier
+   * clean one. The diagram is then drawn and read, and the host turns its
+   * model tools off.
+   */
+  lastClean?: { revision: number; changed: string[] } | null;
   [key: string]: unknown;
 }
 export interface BufferAdapter {
@@ -131,7 +137,7 @@ export class ViewSession {
     return (
       revision === this.buffers.revision() &&
       this.analysis?.revision === revision &&
-      this.analysis.clean
+      (this.analysis.clean || !!this.analysis.lastClean)
     );
   }
   async refresh(): Promise<void> {
