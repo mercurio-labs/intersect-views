@@ -297,6 +297,8 @@ export async function mountSourceViews(
   return {
     analyze,
     invalidate,
+    /** Whether a file is one of the language's sources, as its host says. */
+    isSource,
     cursor: (uri: string, line: number, character: number) =>
       session.cursor(uri, line, character).catch(report),
     async revealNode(id: string) {
