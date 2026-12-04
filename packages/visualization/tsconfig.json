@@ -20,7 +20,6 @@
   "include": [
     "src",
     "../../harness/web/*.ts",
-    "../../vite.config.ts",
-    "../../languages/fmea/web/*.ts"
+    "../../vite.config.ts"
   ]
 }

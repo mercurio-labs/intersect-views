@@ -499,6 +499,10 @@ impl Host {
                 self.check_revision(params)?;
                 self.views_scene(params)
             }
+            Method::ViewsStart => {
+                self.check_revision(params)?;
+                self.views_start(params)
+            }
             Method::ViewsTargets => {
                 self.check_revision(params)?;
                 self.views_targets(params)

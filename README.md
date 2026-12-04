@@ -6,7 +6,7 @@ invoke edits the language package supports. The browser renders a versioned
 scene and keeps layout and appearance in a separate presentation document.
 
 This source release includes M14 routing and movable source-bound labels.
-The playground and FMEA example demonstrate the generic engine. The
+The playground demonstrates the generic engine. The
 [M14 specification](docs/view-engine-m14-spec.md) describes the wire contract
 and the SysML adapter's supported projection profiles.
 
@@ -26,9 +26,9 @@ npm run dev
 ```
 
 Open the URL printed by Vite with `/harness/web/` appended. The playground runs
-in a WASM worker on loopback and needs no backend. For the independent FMEA
-example, run `npm run build:fmea` and open `/languages/fmea/web/`. See the
-[FMEA language guide](languages/fmea/README.md).
+in a WASM worker on loopback and needs no backend. For a language built on the
+host outside this repository, see the
+[FMEA example](https://github.com/mercurio-labs/intersect-lang-examples/blob/develop/languages/fmea/README.md).
 
 | Path | What to try |
 | --- | --- |
@@ -51,16 +51,17 @@ documents. See the [architecture](docs/architecture.md) and
 | Rust engine | Deterministic evaluation through `ViewModel` and `ViewFunctions` in [intersect-view-engine](crates/intersect-view-engine/src/lib.rs). |
 | Rust host | `Host`, `LanguageDefinition`, and the `Commands` provider in [intersect-view-host](crates/intersect-view-host/src/lib.rs). |
 | TypeScript | The [ViewSession](packages/visualization/src/session.ts), [ViewCanvas](packages/visualization/src/view-canvas.ts), and [wire types and validators](packages/visualization/src/protocol.ts) are exposed through the [package exports](package.json). |
-| Working implementation | Follow the [harness](harness/src/lib.rs) or an authored [FMEA view](languages/fmea/README.md) from model source to scene. |
+| Working implementation | Follow the [harness](harness/src/lib.rs) or an authored [FMEA view](https://github.com/mercurio-labs/intersect-lang-examples/blob/develop/languages/fmea/README.md) from model source to scene. |
 
 ### Connected Workbench bundle
 
-After `npm run build:harness` and `npm run build:fmea`, run
-`npm run build:workbench`. Pass `target/workbench-views` to the connected
+Run `npm run build:workbench` and pass `target/workbench-views` to the connected
 Mercurio server with `--views-dist`. The directory contains the shared widget
-module, layout and language workers, and the FMEA Pump and Structural Routing
-starter sources. The Workbench saves project source through the connected
-server and applies source edits through each language's checked host.
+module and the layout and host workers, and no language: the Workbench hands the
+bundle the address of a language's host, from that language's
+[folder](docs/language-folder.md), and the bundle asks the host for the rest.
+The Workbench saves project source through the connected server and applies
+source edits through each language's checked host.
 
 Generate the contracts and engine API reference with rustdoc.
 
@@ -115,7 +116,7 @@ Pass your application's source and editing callbacks to `ViewCanvas`, and your
 language host and buffer adapter to `ViewSession`. The client accepts M14 scene
 v7, rules v8, protocol v2 and presentation v5. It adds outline and sequence
 layout strategies to the graph form. The language host and its WASM module are
-built separately. Use the [FMEA example](languages/fmea/README.md) for adapter
+built separately. Use the [FMEA example](https://github.com/mercurio-labs/intersect-lang-examples/blob/develop/languages/fmea/README.md) for adapter
 registration and Mercurio's SysML examples for the read-only GridView,
 BrowserView and SequenceView profiles.
 

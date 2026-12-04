@@ -886,3 +886,90 @@ fn a_listing_over_a_limit_or_with_a_bad_path_is_refused_whole() -> Result {
     assert!(files(json!([{"path":"a.harness","size":1}])).is_err());
     Ok(())
 }
+
+#[test]
+fn a_view_starts_from_the_top_as_a_graph_and_from_everything_as_a_table() -> Result {
+    let mut host = host()?;
+    let view = |key: &str, rules: &str| {
+        json!({
+            "uri": format!("{key}.view.json"),
+            "text": json!({
+                "schemaVersion": 1, "key": key, "name": key, "ruleSet": rules,
+                "scope": {"schemaVersion": 1, "ops": []},
+            })
+            .to_string(),
+        })
+    };
+    let sources = json!([
+        {"uri": "main.harness", "text": include_str!("../../../harness/models/basic.harness")},
+        view("drawn", "harness.structure"),
+        view("listed", "harness.box-table"),
+    ]);
+    let analysis = call(
+        &mut host,
+        "workspace/analyze",
+        json!({"revision": 1, "sources": sources}),
+    )?;
+    assert_eq!(analysis["clean"], true, "{analysis}");
+    let catalog = call(&mut host, "views/catalog", json!({"revision": 1}))?;
+    let owners = catalog["views"][0]["owners"]
+        .as_array()
+        .ok_or("No owners")?;
+    let key = |name: &str| {
+        owners
+            .iter()
+            .find(|owner| owner["label"] == name)
+            .map(|owner| owner["key"].clone())
+            .ok_or_else(|| format!("No owner {name}"))
+    };
+    // A graph starts from what nothing contains; its rules draw the rest.
+    let drawn = call(
+        &mut host,
+        "views/start",
+        json!({"revision": 1, "viewKey": "drawn"}),
+    )?;
+    assert_eq!(
+        drawn,
+        json!({"schemaVersion": 1, "ops": [{"op": "addSeed", "element": key("Demo")?}]})
+    );
+    // A table starts from every named element, and its query keeps its rows.
+    let listed = call(
+        &mut host,
+        "views/start",
+        json!({"revision": 1, "viewKey": "listed"}),
+    )?;
+    assert_eq!(
+        listed["ops"].as_array().ok_or("No ops")?.len(),
+        owners.len()
+    );
+    let scene = call(
+        &mut host,
+        "views/scene",
+        json!({"revision": 1, "viewKey": "listed", "scope": listed}),
+    )?;
+    let rows: Vec<_> = scene["scene"]["grid"]["rows"]
+        .as_array()
+        .ok_or("No rows")?
+        .iter()
+        .map(|row| row["label"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(rows, ["Alpha", "Empty"]);
+    // The answer is for the model the page has, and for a view that exists.
+    assert!(
+        call(
+            &mut host,
+            "views/start",
+            json!({"revision": 2, "viewKey": "drawn"})
+        )
+        .is_err()
+    );
+    assert!(
+        call(
+            &mut host,
+            "views/start",
+            json!({"revision": 1, "viewKey": "absent"})
+        )
+        .is_err()
+    );
+    Ok(())
+}

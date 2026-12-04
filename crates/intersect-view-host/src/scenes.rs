@@ -617,6 +617,42 @@ impl Host {
         catalog.validate()?;
         serde_json::to_value(catalog).map_err(|e| e.to_string())
     }
+    /// What a view shows when its file names nothing, by one rule for every
+    /// language: a table starts from every named element, and its query keeps
+    /// the rows it reads; a graph starts from the named elements that no other
+    /// element contains, and its rules draw what is inside them.
+    pub(super) fn views_start(&self, params: &Value) -> Result<Value, String> {
+        let key = params["viewKey"].as_str().ok_or("Missing view key")?;
+        let snapshot = self.snapshot()?;
+        let views = self.project_views()?;
+        let entry = views
+            .iter()
+            .find(|entry| entry.view().key == key)
+            .ok_or_else(|| format!("Unknown view {key}"))?;
+        let rule_set = &entry.document()?.rule_set;
+        let rules = self
+            .language
+            .cache()
+            .rules
+            .iter()
+            .find(|rules| rules.id() == *rule_set)
+            .ok_or("Unknown rule set")?;
+        let every = matches!(rules, intersect_views::RuleSet::Grid(_));
+        let names = &self.language.definition.name_features;
+        let mut ops = vec![];
+        for object in snapshot.model().objects() {
+            if identity::name(object, names).is_some() && (every || object.container().is_none()) {
+                ops.push(intersect_views::ScopeOp::AddSeed {
+                    element: identity::key(object, names, &[])?,
+                });
+            }
+        }
+        serde_json::to_value(Scope {
+            schema_version: 1,
+            ops,
+        })
+        .map_err(|e| e.to_string())
+    }
     pub(super) fn views_scene(&self, params: &Value) -> Result<Value, String> {
         let request: SceneRequest = serde_json::from_value(params.clone())
             .map_err(|e| format!("Invalid scene request: {e}"))?;

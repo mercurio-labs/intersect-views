@@ -134,8 +134,6 @@
     "test:regions": "node harness/web/regions.test.mjs",
     "test:m12": "node harness/web/m12.test.mjs",
     "test:workbench": "node harness/web/workbench.test.mjs",
-    "build:fmea": "node tools/build_fmea.mjs",
-    "test:fmea": "node languages/fmea/web/browser.test.mjs",
     "test:lanes": "node harness/web/lanes.test.mjs",
     "build:symbols": "node tools/build_symbol_harness.mjs",
     "test:symbols": "node tools/qualify_symbol_properties.mjs",
