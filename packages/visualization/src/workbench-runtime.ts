@@ -1,5 +1,4 @@
 import workerUrl from "./workbench-host.worker?worker&url";
-import { prepareRouting } from "../../../harness/web/m14-project.ts";
 import { validateNotation } from "./notation.ts";
 import {
   validateViewDocument,
@@ -33,7 +32,6 @@ export function loadStyles(): Promise<void> {
   }));
 }
 
-type ProjectProfile = "fmea" | "routing";
 type ElementNode = { id: string; name: string; class: string };
 type ProjectAnalysis = Analysis & {
   nodes?: ElementNode[];
@@ -43,7 +41,10 @@ type Source = { uri: string; text: string };
 type Undo = { before: Source[]; after: Source[] };
 
 interface WorkspaceOptions {
-  profile: ProjectProfile;
+  /** The address of the language's host module, from its language folder. */
+  host: string;
+  /** The key of the view to open with, when the project has one by that key. */
+  view?: string;
   sources: Map<string, string>;
   onSourcesChanged(): void;
   onAnalysis(analysis: ProjectAnalysis): void;
@@ -58,21 +59,29 @@ export async function mountSourceViews(
   options: WorkspaceOptions,
 ) {
   await loadStyles();
-  const { profile, sources } = options;
-  const runtimeName = profile === "fmea" ? "fmea" : "harness";
+  const { sources } = options;
   const location = new URL(workerUrl, document.baseURI);
-  location.searchParams.set("runtime", runtimeName);
+  location.searchParams.set(
+    "host",
+    new URL(options.host, document.baseURI).href,
+  );
   const host = new WorkerHost(new Worker(location, { type: "module" }));
+  // The host says which files are the language's sources; a view command may
+  // change those and no others.
+  let extensions: string[];
   try {
     const identity = await host.request<{
-      language: { namespace: string; fingerprint: string };
+      language: { fileExtensions: string[] };
     }>("initialize", { protocolVersion: 2 });
-    if (profile === "routing")
-      await prepareRouting(host, identity.language, "nested");
+    extensions = identity.language.fileExtensions.map(
+      (extension) => `.${extension.replace(/^\./, "").toLowerCase()}`,
+    );
   } catch (error) {
     host.destroy();
     throw error;
   }
+  const isSource = (uri: string) =>
+    extensions.some((extension) => uri.toLowerCase().endsWith(extension));
 
   let revision = 1;
   let clock = revision;
@@ -113,10 +122,7 @@ export async function mountSourceViews(
       const after: Source[] = [];
       for (const patch of patches) {
         const text = sources.get(patch.uri);
-        if (
-          text === undefined ||
-          !patch.uri.endsWith(profile === "fmea" ? ".fmea" : ".harness")
-        ) {
+        if (text === undefined || !isSource(patch.uri)) {
           throw new Error("The view command cannot modify this resource");
         }
         const start = sourceOffset(text, patch.range.start);
@@ -212,7 +218,7 @@ export async function mountSourceViews(
     },
     highlight: (id) => canvas.highlight(id),
   });
-  session.selectedView = profile === "fmea" ? "structure" : "m14.routing";
+  session.selectedView = options.view ?? "";
   const savedPresentation = sources.get(".views.json");
   try {
     if (savedPresentation)
@@ -226,41 +232,12 @@ export async function mountSourceViews(
     session.invalidate();
   }
 
-  async function defaultScope(
-    view: View,
-    analysis: ProjectAnalysis,
-  ): Promise<Scope> {
-    if (profile === "routing") {
-      const owner =
-        view.owners.find(({ label }) => label === "Alpha") ?? view.owners[0];
-      return {
-        schemaVersion: 1,
-        ops: owner ? [{ op: "addSeed", element: owner.key }] : [],
-      };
-    }
-    const classByView: Record<string, string> = {
-      structure: "Analysis",
-      failures: "FailureMode",
-      actions: "Action",
-    };
-    const klass = classByView[view.key];
-    const ops: Scope["ops"] = [];
-    if (!klass) return { schemaVersion: 1, ops };
-    for (const node of analysis.nodes ?? []) {
-      if (!node.class.endsWith(klass)) continue;
-      const inspected = await host.request<{
-        resource: string;
-        range: Binding["range"];
-      }>("intersect/inspect", { revision: analysis.revision, id: node.id });
-      const found = await host.request<{ key: string } | null>("views/locate", {
-        revision: analysis.revision,
-        uri: inspected.resource,
-        position: inspected.range.start,
-      });
-      if (found) ops.push({ op: "addSeed", element: found.key });
-    }
-    return { schemaVersion: 1, ops };
-  }
+  // What a view shows when its file names nothing is the host's answer.
+  const startScope = (view: View, analysis: ProjectAnalysis) =>
+    host.request<Scope>("views/start", {
+      revision: analysis.revision,
+      viewKey: view.key,
+    });
 
   async function analyze() {
     if (analyzing) return;
@@ -299,7 +276,7 @@ export async function mountSourceViews(
         const scope = docs.get(view.key);
         scopes.set(
           view.key,
-          scope?.ops.length ? scope : await defaultScope(view, analysis),
+          scope?.ops.length ? scope : await startScope(view, analysis),
         );
       }
       if (requested !== revision) return;

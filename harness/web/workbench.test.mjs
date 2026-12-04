@@ -33,13 +33,6 @@ try{
  await page.getByRole('button',{name:'Source & details',exact:true}).click();
  await expect(page.locator('#sources')).toBeVisible();
  checks.push('Inspector can be collapsed to give the live view more space');
- await page.locator('[data-example="fmea"]').click();
- await expect(page.locator('#status')).toContainText('Clean FMEA',{timeout:60000});
- await page.locator('[aria-label="Diagram view"]:visible').selectOption('failures');
- await expect(page.locator('.grid-row-header').first()).toBeVisible({timeout:60000});
- await expect(page.locator('.workbench-context h1')).toHaveText('Failure analysis');
- checks.push('Independent FMEA language shares navigation and inspection while retaining its worksheets');
- await page.screenshot({path:'target/workbench/fmea-worksheet.png',fullPage:true});
  const mobile=await browser.newPage({viewport:{width:768,height:1000}});mobile.on('pageerror',e=>errors.push(e.message));
  await mobile.goto(base+'harness/web/m12.html?example=text');
  await expect(mobile.locator('#status')).toContainText('Accepted classic package',{timeout:60000});

@@ -20,6 +20,7 @@
 | `views/rendering` | Read | Preview | Analysis | Returns the rendering selection for a view at the requested revision. |
 | `views/ruleSets` | Read | Preview | Language | Lists the identifiers and labels of the language’s rule sets. |
 | `views/scene` | Read | Stable | Analysis | Returns the scene for a view with the requested scope and palette. |
+| `views/start` | Read | Preview | Analysis | Returns the scope a view starts with when its file names nothing: every named element for a table, the top-level ones for a graph. |
 | `views/targets` | Read | Preview | Analysis | Lists the eligible target symbols for a tool in a view. |
 | `workspace/analyze` | Change | Stable | Language | Analyzes the supplied buffers and returns diagnostics and project nodes for their revision. |
 | `workspace/files` | Read | Stable | Language | Decides which files of a listed folder belong to the project, what kind each is and the name the host knows it by. |

@@ -304,6 +304,8 @@ shared_requests! {
         "Lists the identifiers and labels of the language’s rule sets.", None;
     ViewsScene, "views/scene", Read, Stable, Analysis,
         "Returns the scene for a view with the requested scope and palette.", Some(VIEWS_SCENE);
+    ViewsStart, "views/start", Read, Preview, Analysis,
+        "Returns the scope a view starts with when its file names nothing: every named element for a table, the top-level ones for a graph.", None;
     ViewsTargets, "views/targets", Read, Preview, Analysis,
         "Lists the eligible target symbols for a tool in a view.", None;
     WorkspaceAnalyze, "workspace/analyze", Change, Stable, Language,

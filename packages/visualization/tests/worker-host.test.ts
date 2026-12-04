@@ -44,8 +44,8 @@ test("worker clients correlate replies and keep language hosts isolated", async 
   });
   a.reply({ id: 2, result: "catalog" });
   assert.equal(await second, "catalog");
-  a.reply({ id: 1, result: "fmea" });
-  assert.equal(await first, "fmea");
+  a.reply({ id: 1, result: "example" });
+  assert.equal(await first, "example");
   assert.equal(otherDone, false);
   b.reply({ id: 1, result: "harness" });
   assert.equal(await other, "harness");
@@ -78,7 +78,7 @@ test("posting and host errors reject without poisoning later correlation", async
   w.reply({ id: 2, error: "stale revision" });
   await rejected;
   const accepted = h.request("initialize", { protocolVersion: 2 });
-  w.reply({ id: 3, result: { language: "fmea" } });
-  assert.deepEqual(await accepted, { language: "fmea" });
+  w.reply({ id: 3, result: { language: "example" } });
+  assert.deepEqual(await accepted, { language: "example" });
   h.destroy();
 });

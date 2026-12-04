@@ -1,5 +1,5 @@
 [workspace]
-members = ["languages/fmea", "harness", "crates/intersect-views", "crates/intersect-view-host", "crates/intersect-view-engine"]
+members = ["harness", "crates/intersect-views", "crates/intersect-view-host", "crates/intersect-view-engine"]
 resolver = "3"
 
 [workspace.package]
