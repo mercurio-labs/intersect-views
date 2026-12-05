@@ -10,7 +10,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-intersect-load = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "1de53b6a4b7746b5323a2fb633ec72fab7ad913a" }
+intersect-load = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "7c87ef0f72ea8a77841ce1052bb0c655d1aa4ecd" }
 intersect-view-engine = { path = "crates/intersect-view-engine" }
 intersect-view-host = { path = "crates/intersect-view-host" }
 intersect-views = { path = "crates/intersect-views" }
@@ -24,9 +24,9 @@ sha2 = "0.10.9"
 
 # Match Text's own Model/build-support pin so all runtime types share identity.
 [patch.crates-io]
-intersect-model = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "68d2f7e1a3f7d3793f587f20d85e7d1080335dd4" }
-intersect-build-support = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "68d2f7e1a3f7d3793f587f20d85e7d1080335dd4" }
-intersect-text = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "1de53b6a4b7746b5323a2fb633ec72fab7ad913a" }
+intersect-model = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "5badb8041f6c177405190f9eab88065e19c923a0" }
+intersect-build-support = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "5badb8041f6c177405190f9eab88065e19c923a0" }
+intersect-text = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "7c87ef0f72ea8a77841ce1052bb0c655d1aa4ecd" }
 
 [profile.test-fast]
 inherits = "dev"
