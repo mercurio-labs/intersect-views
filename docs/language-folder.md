@@ -25,6 +25,7 @@ which a page needs before any host is running, are in the folder.
 | What a view shows when its file names nothing | `views/start` |
 | Which files a view command may change | The language's sources, as above |
 | The card a catalog shows for the language | `language.json` |
+| Whether the language has a tool, and what it is called | `tool` in `language.json` |
 | The starter project | `starter/` |
 | Which view a project opens with | `view` in `language.json`; the first in the catalog without it |
 
@@ -50,6 +51,9 @@ same id.
 - `starter` is the starter project's name.
 - `view`, optional, is the key of the view a project opens with when it has one
   by that key.
+- `tool`, present exactly when the folder has a `tool.js`, is the name a page
+  puts on the control that opens the tool. It is here so that a page knows of
+  the tool before loading it.
 - `extensions`, for a language with no host only, lists the extensions of its
   source files. A language with a host leaves that to the host.
 
